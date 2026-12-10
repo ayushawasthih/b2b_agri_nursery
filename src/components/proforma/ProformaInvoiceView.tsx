@@ -1,6 +1,11 @@
 "use client";
 
-import { POLYBAG_SPEC_LABELS, formatInr, formatNumber } from "@/lib/format";
+import {
+  POLYBAG_SPEC_LABELS,
+  formatInr,
+  formatNumber,
+  getPlainTruckDeliveryText,
+} from "@/lib/format";
 import {
   BUYER_TYPE_LABELS,
   TRANSPORT_MODE_LABELS,
@@ -47,7 +52,7 @@ export function ProformaInvoiceView({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-md bg-emerald-800 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">
-              Proforma Ready
+              Instant Price Quote Ready
             </span>
             <span
               className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
@@ -169,7 +174,7 @@ export function ProformaInvoiceView({
               Target Window: <strong>{quote.targetDispatchWindow}</strong>
             </p>
             <p className="mt-1.5 font-medium text-emerald-900">
-              {quote.recommendedTruck} ({quote.truckUtilizationPct}% deck load)
+              {getPlainTruckDeliveryText(quote.truckload)}
             </p>
           </div>
         </div>
@@ -290,8 +295,8 @@ export function ProformaInvoiceView({
                 prior to Multi-Deck loading &amp; hardening sign-off.
               </li>
               <li>
-                <strong>Freight Guidance:</strong>{" "}
-                {quote.truckload.recommendationReason}
+                <strong>Delivery Guidance:</strong>{" "}
+                {getPlainTruckDeliveryText(quote.truckload)}
               </li>
               <li>
                 <strong>Live Agricultural Material:</strong> Strictly B2B

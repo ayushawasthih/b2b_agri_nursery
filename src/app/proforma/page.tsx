@@ -5,9 +5,9 @@ import { getCatalogCultivars } from "@/lib/catalog";
 export const revalidate = 3600;
 
 export const metadata: Metadata = {
-  title: "GST Proforma Quote & Dispatch | Hi-Tech Nursery",
+  title: "Instant Price Quote & Farm Booking | Hi-Tech Farm Nursery",
   description:
-    "4-stage commercial B2B proforma quotation, server-verified wholesale slab pricing, printable A4 PDF quote, and WhatsApp dispatch desk handoff.",
+    "Get an instant bulk price quote, printable A4 bill, and WhatsApp farm delivery booking in 3 quick steps.",
 };
 
 export default async function ProformaPage() {

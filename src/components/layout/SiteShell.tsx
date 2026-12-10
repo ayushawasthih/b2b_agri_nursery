@@ -19,20 +19,24 @@ const NAV_ITEMS: ReadonlyArray<{
   href: string;
   label: string;
 }> = [
-  { id: "catalog", href: "/", label: "Wholesale Catalog" },
-  { id: "dpr-vault", href: "/dpr-vault", label: "DPR & Subsidy Vault" },
+  { id: "catalog", href: "/", label: "All Plants & Seeds" },
+  {
+    id: "dpr-vault",
+    href: "/dpr-vault",
+    label: "Farm Profit & Subsidy Calculator",
+  },
   {
     id: "contract-farming",
     href: "/contract-farming",
-    label: "Contract & Distributor",
+    label: "Contract & Dealer Rates",
   },
-  { id: "proforma", href: "/proforma", label: "Proforma Quote" },
+  { id: "proforma", href: "/proforma", label: "Instant Price Quote" },
 ];
 
 export function SiteHeader({
   activeRoute,
-  title = "Wholesale Mother-Block Catalog & BOQ Desk",
-  subtitle = "Hi-Tech Commercial Agri-Nursery",
+  title = "All Plants & Seeds — Direct From Our Farm",
+  subtitle = "Hi-Tech Farm Nursery",
   rightSlot,
 }: SiteHeaderProps) {
   return (
@@ -40,11 +44,11 @@ export function SiteHeader({
       <div className="print:hidden border-b border-emerald-950/20 bg-emerald-950 px-4 py-2 text-xs text-emerald-100">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
           <p className="font-medium">
-            Strictly Commercial B2B Wholesale · Orchardists, FPOs, Sub-Nurseries
-            &amp; Govt. Tenders · GST Proforma &amp; Multi-Deck Dispatch
+            Direct Farm Nursery · Bulk Fruit Plants, Vegetable Seedlings &amp;
+            Seeds for Farmers, Orchards &amp; FPOs
           </p>
           <span className="rounded bg-emerald-900 px-2 py-0.5 text-[11px] font-semibold text-emerald-200">
-            No Retail Single-Item Cart · No COD
+            Minimum Lot Orders · Safe Farm-Gate Truck Delivery
           </span>
         </div>
       </div>
@@ -64,7 +68,7 @@ export function SiteHeader({
           </div>
 
           <nav
-            aria-label="Primary B2B Navigation"
+            aria-label="Primary Navigation"
             className="flex flex-wrap items-center gap-2 text-xs font-semibold"
           >
             {NAV_ITEMS.map((item) => {
@@ -96,42 +100,40 @@ export function SiteFooter() {
     <footer className="print:hidden border-t border-stone-200 bg-white">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-xs text-stone-600 sm:px-6">
         <div>
-          <p className="font-bold text-stone-900">
-            Hi-Tech Commercial Agri-Nursery Platform
-          </p>
+          <p className="font-bold text-stone-900">Hi-Tech Farm Nursery</p>
           <p className="mt-0.5 text-[11px] text-stone-500">
-            B2B Wholesale Supply Only · HSN 0602 / 1209 · Multi-Deck Indian
-            Horticulture Dispatch
+            Bulk Farm Supply Only · Healthy Grafted Plants, Vegetable Trays &amp;
+            Seeds · Multi-Shelf Truck Delivery Across India
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-4 text-[11px] font-semibold">
           <Link href="/" className="hover:text-emerald-800 hover:underline">
-            Catalog &amp; Quick-BOQ
+            All Plants &amp; Seeds
           </Link>
           <Link
             href="/dpr-vault"
             className="hover:text-emerald-800 hover:underline"
           >
-            NABARD / NHB DPR Vault
+            Farm Profit &amp; Subsidy Calculator
           </Link>
           <Link
             href="/contract-farming"
             className="hover:text-emerald-800 hover:underline"
           >
-            Contract Grafting
+            Contract &amp; Dealer Rates
           </Link>
           <Link
             href="/proforma"
             className="hover:text-emerald-800 hover:underline"
           >
-            Proforma Desk
+            Instant Price Quote
           </Link>
           <Link
             href="/admin/batches"
             className="text-stone-400 hover:text-stone-700 hover:underline"
           >
-            Dispatch Ops
+            Nursery Ops
           </Link>
         </div>
       </div>

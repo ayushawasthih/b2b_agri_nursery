@@ -114,15 +114,14 @@ export function DprEstimatorClient({
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200 pb-4">
           <div>
             <span className="inline-flex rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-800">
-              Client-Side NABARD / NHB Project Builder
+              NABARD / NHB Bank Loan &amp; Subsidy Planner
             </span>
             <h2 className="mt-1.5 text-lg font-bold text-stone-900 sm:text-xl">
-              5-Year Orchard DPR Cost &amp; Yield Estimator
+              Farm Profit &amp; Subsidy Calculator (5-Year Orchard Plan)
             </h2>
             <p className="mt-0.5 text-xs text-stone-600">
-              Sapling rates pull live from canonical B2B slabs (+5% buffer).
-              Field-prep, drip, and yield assumptions below are editable
-              estimates for your bank DPR.
+              Bagiche ki lagat, sarkari subsidy (40%–50%), aur 5 saal ki kamai
+              ka hisaab lagayein. Print karke bank loan mein bhi de sakte hain.
             </p>
           </div>
           <button
@@ -369,8 +368,8 @@ export function DprEstimatorClient({
                 onClick={handlePushToProforma}
                 className="rounded-xl bg-emerald-800 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-900"
               >
-                Push {formatNumber(projection.orderQuantitySnappedToMoq)}{" "}
-                Saplings to Proforma →
+                Get Instant Quote for{" "}
+                {formatNumber(projection.orderQuantitySnappedToMoq)} Plants →
               </button>
             </div>
           </div>

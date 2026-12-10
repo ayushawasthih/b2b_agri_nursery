@@ -7,9 +7,10 @@ import type { TruckLoadItem } from "@/lib/calc/types";
 import type { CatalogCultivar } from "@/lib/catalog-types";
 import {
   CATEGORY_SHORT_LABELS,
-  POLYBAG_SPEC_LABELS,
+  UNIT_PLAIN_LABELS,
   formatInr,
   formatNumber,
+  getPlainTruckDeliveryText,
 } from "@/lib/format";
 import { useBoqDraft } from "./useBoqDraft";
 
@@ -124,18 +125,18 @@ export function QuickBoqMatrix({ cultivars }: QuickBoqMatrixProps) {
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200 pb-4">
         <div>
-          <span className="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-900">
-            FPO / Orchardist / Tender Matrix · Zero Server Round-Trips
+          <span className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-800">
+            Bulk Order Table · Instant Volume Discounts
           </span>
           <h2
             id="quick-boq-heading"
             className="mt-1.5 text-lg font-bold text-stone-900 sm:text-xl"
           >
-            Quick-BOQ Bulk Order Matrix
+            Fast Price List
           </h2>
           <p className="mt-0.5 text-xs text-stone-600">
-            Enter wholesale quantities across multiple cultivars simultaneously.
-            Drafts auto-persist locally for GST Proforma generation.
+            Enter quantities for multiple plants or seeds together. Apni zaroorat
+            daalein aur turant bulk rate dekhein.
           </p>
         </div>
 
@@ -150,8 +151,8 @@ export function QuickBoqMatrix({ cultivars }: QuickBoqMatrixProps) {
             }`}
           >
             {showActiveOnly
-              ? `Showing Active (${activeLines.length})`
-              : `Active Lines (${hydrated ? activeLines.length : 0})`}
+              ? `Showing Selected (${activeLines.length})`
+              : `Selected Items (${hydrated ? activeLines.length : 0})`}
           </button>
           {activeLines.length > 0 && (
             <button
@@ -159,7 +160,7 @@ export function QuickBoqMatrix({ cultivars }: QuickBoqMatrixProps) {
               onClick={clearDraft}
               className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-600 hover:bg-stone-100"
             >
-              Clear BOQ
+              Clear List
             </button>
           )}
         </div>
@@ -171,14 +172,14 @@ export function QuickBoqMatrix({ cultivars }: QuickBoqMatrixProps) {
           {visibleCultivars.length === 0 ? (
             <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50 p-8 text-center">
               <p className="text-sm font-medium text-stone-700">
-                No active cultivars in your BOQ draft yet.
+                No plants or seeds selected in your list yet.
               </p>
               <button
                 type="button"
                 onClick={() => setShowActiveOnly(false)}
                 className="mt-3 rounded-lg bg-emerald-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-900"
               >
-                Show All 12 Wholesale SKUs
+                Show All Plants &amp; Seeds
               </button>
             </div>
           ) : (
@@ -209,14 +210,15 @@ export function QuickBoqMatrix({ cultivars }: QuickBoqMatrixProps) {
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <span className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
-                            {CATEGORY_SHORT_LABELS[cultivar.category]} · MOQ{" "}
+                            {CATEGORY_SHORT_LABELS[cultivar.category]} · Min.{" "}
                             {formatNumber(cultivar.moq)}
                           </span>
                           <h3 className="truncate text-sm font-bold text-stone-900">
                             {cultivar.name}
                           </h3>
                           <p className="text-[11px] text-stone-500">
-                            {POLYBAG_SPEC_LABELS[cultivar.polybagSize]}
+                            From {formatInr(cultivar.basePriceInr)} /{" "}
+                            {UNIT_PLAIN_LABELS[cultivar.unitLabel]}
                           </p>
                         </div>
                         {row.qty > 0 && (
@@ -260,7 +262,7 @@ export function QuickBoqMatrix({ cultivars }: QuickBoqMatrixProps) {
                             htmlFor={`mob-batch-${cultivar.slug}`}
                             className="block text-[11px] font-medium text-stone-600"
                           >
-                            Target Batch
+                            Ready Lot
                           </label>
                           <select
                             id={`mob-batch-${cultivar.slug}`}
@@ -361,11 +363,11 @@ export function QuickBoqMatrix({ cultivars }: QuickBoqMatrixProps) {
                 <table className="w-full border-collapse text-left text-xs">
                   <thead className="bg-stone-100 text-[11px] font-semibold uppercase tracking-wide text-stone-600">
                     <tr>
-                      <th className="px-3 py-2.5">Cultivar &amp; Pack Spec</th>
-                      <th className="px-3 py-2.5">Batch Lot</th>
-                      <th className="px-3 py-2.5">Quantity Input</th>
-                      <th className="px-3 py-2.5">Active Slab &amp; Hints</th>
-                      <th className="px-3 py-2.5 text-right">Line Subtotal</th>
+                      <th className="px-3 py-2.5">Plant / Seed</th>
+                      <th className="px-3 py-2.5">Ready Date</th>
+                      <th className="px-3 py-2.5">Quantity</th>
+                      <th className="px-3 py-2.5">Your Rate &amp; Savings</th>
+                      <th className="px-3 py-2.5 text-right">Subtotal</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-200">
@@ -395,11 +397,11 @@ export function QuickBoqMatrix({ cultivars }: QuickBoqMatrixProps) {
                               {cultivar.name}
                             </p>
                             <p className="mt-0.5 text-[11px] text-stone-500">
-                              {POLYBAG_SPEC_LABELS[cultivar.polybagSize]} · MOQ{" "}
+                              {CATEGORY_SHORT_LABELS[cultivar.category]} · Min.{" "}
                               <strong className="text-stone-700 tabular-nums">
                                 {formatNumber(cultivar.moq)}
                               </strong>{" "}
-                              {cultivar.unitLabel}s
+                              {UNIT_PLAIN_LABELS[cultivar.unitLabel]}s
                             </p>
                             {row.draft?.acresNote && (
                               <span className="mt-1 inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-900">
@@ -480,7 +482,7 @@ export function QuickBoqMatrix({ cultivars }: QuickBoqMatrixProps) {
                             ) : !row.pricing.ok ? (
                               <div className="space-y-1">
                                 <span className="inline-block rounded bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-800">
-                                  BELOW_MOQ (-{formatNumber(row.pricing.shortfall)})
+                                  Min. {formatNumber(cultivar.moq)} required (-{formatNumber(row.pricing.shortfall)})
                                 </span>
                                 <p className="text-[11px] text-red-700">
                                   {row.pricing.message}
@@ -530,16 +532,16 @@ export function QuickBoqMatrix({ cultivars }: QuickBoqMatrixProps) {
           )}
         </div>
 
-        {/* Sticky Truckload Meter & Proforma Totals */}
+        {/* Sticky Truckload Meter & Instant Quote Totals */}
         <aside className="xl:col-span-4">
           <div className="sticky top-4 space-y-4 rounded-2xl border border-stone-200 bg-stone-900 p-4 text-stone-100 shadow-md sm:p-5">
             <div className="flex items-center justify-between border-b border-stone-700 pb-3">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
-                  Live Truckload Meter
+                  Nursery Delivery Estimate
                 </p>
                 <h3 className="text-base font-bold text-white">
-                  Polybag Cube &amp; Freight Fit
+                  Safe Truck Space &amp; Total
                 </h3>
               </div>
               <span className="rounded-md bg-stone-800 px-2.5 py-1 text-xs font-semibold text-stone-200 tabular-nums">
@@ -547,103 +549,67 @@ export function QuickBoqMatrix({ cultivars }: QuickBoqMatrixProps) {
               </span>
             </div>
 
-            {/* 14ft Eicher & 22ft Multi-Deck Meters */}
-            {[summary.truckload.eicher14ft, summary.truckload.multiDeck22ft].map(
-              (truck) => {
-                const isRecommended =
-                  summary.totalUnits > 0 &&
-                  summary.truckload.recommendedTruck === truck.truckType;
-                const barWidth = Math.min(100, truck.utilizationPct);
-                const barColor =
-                  truck.utilizationPct === 0
-                    ? "bg-stone-600"
-                    : truck.isOverSingleTruck
-                      ? "bg-amber-400"
-                      : isRecommended
-                        ? "bg-emerald-400"
-                        : "bg-sky-400";
-
-                return (
-                  <div
-                    key={truck.truckType}
-                    className={`rounded-xl border p-3 ${
-                      isRecommended
-                        ? "border-emerald-500/60 bg-emerald-950/40"
-                        : "border-stone-700 bg-stone-800/60"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-white">
-                        {truck.truckLabel}
-                      </span>
-                      <span className="font-bold text-emerald-300 tabular-nums">
-                        {truck.utilizationPct}%
-                      </span>
-                    </div>
-                    <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-stone-700">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-                        style={{ width: `${barWidth}%` }}
-                      />
-                    </div>
-                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-stone-300 tabular-nums">
-                      <span>
-                        {truck.trucksRequired === 0
-                          ? "0 trucks"
-                          : `${truck.trucksRequired} vehicle${truck.trucksRequired > 1 ? "s" : ""} req.`}
-                      </span>
-                      {truck.trucksRequired > 0 && (
-                        <span>Last deck fill: {truck.lastTruckFillPct}%</span>
-                      )}
-                    </div>
-                  </div>
-                );
-              }
-            )}
-
-            <p className="rounded-lg bg-stone-800 px-3 py-2 text-xs text-stone-200">
-              {summary.truckload.recommendationReason}
-            </p>
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-3.5">
+              <p className="text-xs font-bold text-emerald-300">
+                {getPlainTruckDeliveryText(summary.truckload)}
+              </p>
+              <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-stone-700">
+                <div
+                  className="h-full rounded-full bg-emerald-400 transition-all duration-300"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      summary.truckload.recommendedTruck === "14ft-eicher"
+                        ? summary.truckload.eicher14ft.utilizationPct
+                        : summary.truckload.multiDeck22ft.utilizationPct
+                    )}%`,
+                  }}
+                />
+              </div>
+              <p className="mt-2 text-[11px] text-stone-300">
+                Plants travel on multi-shelf racks so branches and roots reach
+                your farm safely.
+              </p>
+            </div>
 
             {/* Financial Totals */}
             <dl className="space-y-2 border-t border-stone-700 pt-3 text-xs">
               <div className="flex justify-between">
-                <dt className="text-stone-400">Valid Wholesale Lines</dt>
+                <dt className="text-stone-400">Selected Plants / Seeds</dt>
                 <dd className="font-semibold text-white tabular-nums">
                   {summary.validLines}
                 </dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-stone-400">Subtotal (Ex-Nursery)</dt>
+                <dt className="text-stone-400">Plant Total (Ex-Nursery)</dt>
                 <dd className="font-semibold text-white tabular-nums">
                   {formatInr(summary.subtotalInr)}
                 </dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-stone-400">GST (HSN 0602/1209 Exempt)</dt>
+                <dt className="text-stone-400">GST (Agricultural Exempt)</dt>
                 <dd className="font-semibold text-stone-200 tabular-nums">
                   {formatInr(summary.gstInr)}
                 </dd>
               </div>
               {summary.totalSavingsInr > 0 && (
                 <div className="flex justify-between text-emerald-300">
-                  <dt>Volume Slab Savings</dt>
+                  <dt>Bulk Quantity Savings</dt>
                   <dd className="font-semibold tabular-nums">
                     -{formatInr(summary.totalSavingsInr)}
                   </dd>
                 </div>
               )}
               <div className="flex justify-between border-t border-stone-700 pt-2 text-sm font-bold text-white">
-                <dt>Proforma Estimate</dt>
+                <dt>Estimated Total</dt>
                 <dd className="tabular-nums">{formatInr(summary.grandTotalInr)}</dd>
               </div>
             </dl>
 
             {summary.moqViolations > 0 && (
               <div className="rounded-lg border border-red-400/50 bg-red-950/60 px-3 py-2 text-xs text-red-200">
-                {summary.moqViolations} line{summary.moqViolations > 1 ? "s are" : " is"}{" "}
-                below MOQ. Snap or increase quantities to unlock GST Proforma
-                generation.
+                {summary.moqViolations} item{summary.moqViolations > 1 ? "s are" : " is"}{" "}
+                below the minimum lot size. Tap MOQ to adjust.
               </div>
             )}
 
@@ -652,16 +618,16 @@ export function QuickBoqMatrix({ cultivars }: QuickBoqMatrixProps) {
                 href="/proforma"
                 className="block w-full rounded-xl bg-emerald-500 px-4 py-3 text-center text-sm font-bold text-stone-950 transition hover:bg-emerald-400"
               >
-                Proceed to GST Proforma &amp; Dispatch →
+                Get Instant Price Quote →
               </Link>
             ) : (
               <button
                 type="button"
                 disabled
-                title="Add valid MOQ-compliant quantities to proceed"
+                title="Add minimum lot quantities to continue"
                 className="w-full cursor-not-allowed rounded-xl bg-stone-700 px-4 py-3 text-sm font-bold text-stone-400"
               >
-                Add MOQ Quantities to Build Proforma
+                Select Plants to Get Price Quote
               </button>
             )}
           </div>

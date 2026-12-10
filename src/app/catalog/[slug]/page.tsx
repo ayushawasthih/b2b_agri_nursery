@@ -9,8 +9,11 @@ import { getCatalogCultivars, getCultivarBySlug } from "@/lib/catalog";
 import {
   CATEGORY_LABELS,
   POLYBAG_SPEC_LABELS,
+  UNIT_PLAIN_LABELS,
   formatInr,
   formatNumber,
+  getCultivarDisplayImage,
+  getMaturityBadge,
 } from "@/lib/format";
 
 export const revalidate = 3600;
@@ -28,11 +31,11 @@ export async function generateMetadata({
   const { slug } = await params;
   const cultivar = await getCultivarBySlug(slug);
   if (!cultivar) {
-    return { title: "Cultivar Not Found | Hi-Tech Nursery" };
+    return { title: "Plant Not Found | Hi-Tech Farm Nursery" };
   }
   return {
-    title: `${cultivar.name} | Wholesale B2B Catalog`,
-    description: `MOQ ${cultivar.moq} ${cultivar.unitLabel}s · ${POLYBAG_SPEC_LABELS[cultivar.polybagSize]} · Tiered wholesale slabs and live polyhouse batch readiness.`,
+    title: `${cultivar.name} | Hi-Tech Farm Nursery`,
+    description: `${getMaturityBadge(cultivar.slug)} · Min. ${cultivar.moq} ${UNIT_PLAIN_LABELS[cultivar.unitLabel]}s · Direct farm rates and ready stock.`,
   };
 }
 
@@ -56,102 +59,101 @@ export default async function CultivarDetailPage({
     (sum, b) => sum + b.netAvailableQty,
     0
   );
+  const lowestSlab = cultivar.priceSlabs[cultivar.priceSlabs.length - 1];
+  const startingPrice = lowestSlab?.unitPriceInr ?? cultivar.basePriceInr;
+  const unitWord = UNIT_PLAIN_LABELS[cultivar.unitLabel];
+  const maturityBadge = getMaturityBadge(cultivar.slug);
+  const imageSrc = getCultivarDisplayImage(cultivar.imagePath);
 
   return (
     <div className="flex min-h-screen flex-col bg-stone-50 text-stone-900">
       <SiteHeader
         activeRoute="catalog"
         title={cultivar.name}
-        subtitle="Cultivar Technical Spec & Batch Ledger"
+        subtitle="Plant & Seed Details"
         rightSlot={
           <Link
             href="/"
             className="rounded-lg border border-stone-300 bg-stone-50 px-3 py-2 text-stone-700 hover:bg-stone-100"
           >
-            ← All Cultivars
+            ← All Plants &amp; Seeds
           </Link>
         }
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 space-y-8 px-4 py-6 pb-28 sm:px-6 sm:py-8">
-        {/* Top Hero Spec Card */}
+        {/* Top Plain-Language Hero Card */}
         <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
           <div className="grid md:grid-cols-12">
-            <div className="border-b border-stone-200 bg-stone-50 md:col-span-5 md:border-b-0 md:border-r">
+            <div className="relative border-b border-stone-200 bg-stone-50 md:col-span-5 md:border-b-0 md:border-r">
               <img
-                src={cultivar.imagePath}
+                src={imageSrc}
                 alt={cultivar.name}
-                width={400}
-                height={240}
-                className="h-60 w-full object-cover md:h-full"
+                width={720}
+                height={450}
+                className="h-64 w-full object-cover md:h-full"
               />
+              <span className="absolute left-3 top-3 rounded-full bg-emerald-950/90 px-3 py-1 text-xs font-bold text-white shadow-sm">
+                {maturityBadge}
+              </span>
             </div>
 
             <div className="p-5 sm:p-6 md:col-span-7">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                <span className="rounded-md bg-emerald-900 px-2.5 py-1 text-white">
-                  MOQ {formatNumber(cultivar.moq)} {cultivar.unitLabel}s
+                <span className="rounded-full bg-emerald-900 px-3 py-1 text-white">
+                  {CATEGORY_LABELS[cultivar.category]}
                 </span>
-                <span className="rounded-md border border-stone-200 bg-stone-100 px-2.5 py-1 text-stone-800">
-                  {POLYBAG_SPEC_LABELS[cultivar.polybagSize]}
-                </span>
-                <span className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-amber-900">
-                  HSN {cultivar.hsnCode} · {gstLabel}
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-emerald-900">
+                  {maturityBadge}
                 </span>
               </div>
 
-              <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-emerald-800">
-                {CATEGORY_LABELS[cultivar.category]}
-              </p>
-              <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-stone-900">
+              <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-stone-900">
                 {cultivar.name}
               </h2>
-              <p className="mt-1 text-sm text-stone-600">
-                <span className="italic">{cultivar.botanicalName}</span> ·{" "}
-                {cultivar.varietyTag}
+
+              <p className="mt-2 text-lg font-extrabold text-emerald-800 tabular-nums">
+                From {formatInr(startingPrice)} / {unitWord}
+                <span className="ml-2 text-sm font-semibold text-stone-600">
+                  • Min. {formatNumber(cultivar.moq)} {unitWord}s
+                </span>
               </p>
 
-              <dl className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3.5 text-xs sm:grid-cols-4">
+              <dl className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3.5 text-xs sm:grid-cols-3">
                 <div>
-                  <dt className="text-stone-500">Default Spacing</dt>
+                  <dt className="text-stone-500">Recommended Spacing</dt>
                   <dd className="mt-0.5 font-bold text-stone-900 tabular-nums">
-                    {cultivar.defaultRowSpacingFt} × {cultivar.defaultPlantSpacingFt}{" "}
-                    ft
+                    {cultivar.defaultRowSpacingFt} ×{" "}
+                    {cultivar.defaultPlantSpacingFt} ft
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-stone-500">Net Open Stock</dt>
+                  <dt className="text-stone-500">Ready Stock</dt>
                   <dd className="mt-0.5 font-bold text-emerald-800 tabular-nums">
-                    {formatNumber(totalNetOpen)} {cultivar.unitLabel}s
+                    {formatNumber(totalNetOpen)} {unitWord}s
                   </dd>
                 </div>
-                <div>
-                  <dt className="text-stone-500">14ft Eicher Cap</dt>
+                <div className="col-span-2 sm:col-span-1">
+                  <dt className="text-stone-500">Minimum Lot</dt>
                   <dd className="mt-0.5 font-bold text-stone-900 tabular-nums">
-                    {formatNumber(eicherCap)} {cultivar.unitLabel}s
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-stone-500">22ft Multi-Deck</dt>
-                  <dd className="mt-0.5 font-bold text-stone-900 tabular-nums">
-                    {formatNumber(multiDeckCap)} {cultivar.unitLabel}s
+                    {formatNumber(cultivar.moq)} {unitWord}s
                   </dd>
                 </div>
               </dl>
 
-              {/* Full Slab Table */}
+              {/* Simple Bulk Quantity Rate Card */}
               <div className="mt-5">
-                <h2 className="text-xs font-bold uppercase tracking-wide text-stone-600">
-                  Tiered Wholesale Rate Card
-                </h2>
+                <h3 className="text-xs font-bold uppercase tracking-wide text-stone-600">
+                  Bulk Quantity Rates (More Plants = Lower Rate)
+                </h3>
                 <div className="mt-2 overflow-x-auto rounded-xl border border-stone-200">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead className="bg-stone-100 text-[11px] font-semibold uppercase text-stone-600">
                       <tr>
-                        <th className="px-3 py-2">Volume Tier</th>
-                        <th className="px-3 py-2">Quantity Range</th>
+                        <th className="px-3 py-2">Order Size</th>
+                        <th className="px-3 py-2">Quantity</th>
                         <th className="px-3 py-2 text-right">
-                          Rate / {cultivar.unitLabel}
+                          Price / {unitWord}
                         </th>
                       </tr>
                     </thead>
@@ -166,7 +168,7 @@ export default async function CultivarDetailPage({
                             {slab.maxQty
                               ? ` – ${formatNumber(slab.maxQty)}`
                               : "+"}{" "}
-                            {cultivar.unitLabel}s
+                            {unitWord}s
                           </td>
                           <td className="px-3 py-2 text-right font-bold text-emerald-800 tabular-nums">
                             {formatInr(slab.unitPriceInr)}
@@ -181,28 +183,80 @@ export default async function CultivarDetailPage({
           </div>
         </section>
 
-        {/* Batch Readiness Ledger */}
-        <section aria-labelledby="ledger-heading" className="space-y-3">
-          <div>
-            <h2
-              id="ledger-heading"
-              className="text-lg font-bold text-stone-900"
-            >
-              Live Batch Readiness &amp; Hardening Ledger
-            </h2>
-            <p className="text-xs text-stone-600">
-              Real-time polyhouse propagation, shade-net hardening days, and
-              unreserved commercial inventory.
-            </p>
-          </div>
-          <BatchReadinessLedger
-            batches={cultivar.batches}
-            unitLabel={cultivar.unitLabel}
-          />
-        </section>
-
-        {/* Interactive BOQ Allocation & Acreage Sizing */}
+        {/* Interactive Quote Allocation & Acreage Sizing */}
         <CultivarDetailClient cultivar={cultivar} />
+
+        {/* Progressive Disclosure: Technical & Tender Specifications */}
+        <details className="group rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-6">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-stone-900 sm:text-lg">
+                Technical &amp; Tender Specifications
+              </h2>
+              <p className="text-xs text-stone-500">
+                Botanical name, polybag dimensions, HSN/GST code, truckload
+                capacity, and nursery batch ledger for FPOs &amp; tenders.
+              </p>
+            </div>
+            <span className="shrink-0 rounded-lg border border-stone-300 bg-stone-50 px-3 py-1.5 text-xs font-semibold text-stone-700 group-open:hidden">
+              Show Specs ▾
+            </span>
+            <span className="hidden shrink-0 rounded-lg border border-emerald-700 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 group-open:inline-block">
+              Hide Specs ▴
+            </span>
+          </summary>
+
+          <div className="mt-5 space-y-6 border-t border-stone-200 pt-5">
+            <dl className="grid grid-cols-1 gap-3 rounded-xl border border-stone-200 bg-stone-50 p-4 text-xs sm:grid-cols-2 lg:grid-cols-3">
+              <div>
+                <dt className="text-stone-500">Botanical Name</dt>
+                <dd className="mt-0.5 font-semibold italic text-stone-900">
+                  {cultivar.botanicalName}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-stone-500">Grafting / Nursery Tag</dt>
+                <dd className="mt-0.5 font-semibold text-stone-900">
+                  {cultivar.varietyTag}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-stone-500">Polybag / Pack Size</dt>
+                <dd className="mt-0.5 font-semibold text-stone-900">
+                  {POLYBAG_SPEC_LABELS[cultivar.polybagSize]}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-stone-500">HSN Code &amp; GST</dt>
+                <dd className="mt-0.5 font-semibold text-stone-900">
+                  HSN {cultivar.hsnCode} · {gstLabel}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-stone-500">14ft Eicher Truck Capacity</dt>
+                <dd className="mt-0.5 font-semibold text-stone-900 tabular-nums">
+                  {formatNumber(eicherCap)} {cultivar.unitLabel}s
+                </dd>
+              </div>
+              <div>
+                <dt className="text-stone-500">22ft Multi-Deck Capacity</dt>
+                <dd className="mt-0.5 font-semibold text-stone-900 tabular-nums">
+                  {formatNumber(multiDeckCap)} {cultivar.unitLabel}s
+                </dd>
+              </div>
+            </dl>
+
+            <div>
+              <h3 className="mb-2 text-sm font-bold text-stone-900">
+                Production Batch Readiness &amp; Hardening Ledger
+              </h3>
+              <BatchReadinessLedger
+                batches={cultivar.batches}
+                unitLabel={cultivar.unitLabel}
+              />
+            </div>
+          </div>
+        </details>
       </main>
 
       <SiteFooter />

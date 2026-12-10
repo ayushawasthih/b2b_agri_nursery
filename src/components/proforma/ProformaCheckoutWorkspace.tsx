@@ -8,9 +8,10 @@ import { calculateSlabPricing, calculateTruckload } from "@/lib/calc";
 import type { TruckLoadItem } from "@/lib/calc/types";
 import type { CatalogCultivar } from "@/lib/catalog-types";
 import {
-  POLYBAG_SPEC_LABELS,
+  UNIT_PLAIN_LABELS,
   formatInr,
   formatNumber,
+  getPlainTruckDeliveryText,
 } from "@/lib/format";
 import {
   BUYER_TYPES,
@@ -18,7 +19,6 @@ import {
   DISPATCH_WINDOWS,
   INDIAN_STATES,
   TRANSPORT_MODES,
-  TRANSPORT_MODE_LABELS,
   type BuyerType,
   type ProformaQuoteRecord,
   type TransportMode,
@@ -48,26 +48,31 @@ interface ApiProformaFailure {
   lineErrors?: Record<string, string>;
 }
 
+const PLAIN_TRANSPORT_LABELS: Record<TransportMode, string> = {
+  "nursery-multideck": "Safe Nursery Truck Delivery (Farm-Gate)",
+  "ex-nursery-pickup": "Self-Pickup From Nursery Farm",
+};
+
 const PIPELINE_STAGES = [
   {
     step: 1,
-    title: "BOQ & Batch Allocation",
-    subtitle: "MOQ-enforced SKUs & polyhouse lots",
+    title: "Your Plants & Quantities",
+    subtitle: "Minimum lot rates applied automatically",
   },
   {
     step: 2,
-    title: "Buyer & GST/FPO Details",
-    subtitle: "Consignee, GSTIN & delivery zone",
+    title: "Your Name & Village / District",
+    subtitle: "Just 3 quick fields — no GST needed",
   },
   {
     step: 3,
-    title: "Proforma & Booking Token",
-    subtitle: "Server-verified A4 quote & WhatsApp",
+    title: "Instant Price Quote PDF",
+    subtitle: "Download A4 bill or send on WhatsApp",
   },
   {
     step: 4,
-    title: "Hardening & Multi-Deck Dispatch",
-    subtitle: "25% lock → shade-net sign-off → truck",
+    title: "Safe Nursery Truck Dispatch",
+    subtitle: "Healthy hardened plants sent to your farm",
   },
 ] as const;
 
@@ -87,15 +92,18 @@ export function ProformaCheckoutWorkspace({
     [cultivars]
   );
 
-  // Form state
-  const [buyerType, setBuyerType] = useState<BuyerType>("orchardist");
-  const [organizationName, setOrganizationName] = useState("");
+  // Core 3-field form state
   const [contactName, setContactName] = useState("");
   const [phone, setPhone] = useState("");
-  const [isGstRegistered, setIsGstRegistered] = useState(false);
-  const [gstin, setGstin] = useState("");
   const [deliveryState, setDeliveryState] = useState<string>("Maharashtra");
   const [deliveryDistrict, setDeliveryDistrict] = useState("");
+
+  // Optional GST / Subsidy / Firm details toggle
+  const [showGstBillingOptions, setShowGstBillingOptions] = useState(false);
+  const [buyerType, setBuyerType] = useState<BuyerType>("orchardist");
+  const [organizationName, setOrganizationName] = useState("");
+  const [isGstRegistered, setIsGstRegistered] = useState(false);
+  const [gstin, setGstin] = useState("");
   const [targetDispatchWindow, setTargetDispatchWindow] = useState<string>(
     DISPATCH_WINDOWS[0]
   );
@@ -185,9 +193,10 @@ export function ProformaCheckoutWorkspace({
 
   const gstHint = useMemo(() => getGstinStateHint(gstin), [gstin]);
   const showGstRequiredOption =
-    buyerType === "fpo" ||
-    buyerType === "sub-nursery" ||
-    buyerType === "tender";
+    showGstBillingOptions &&
+    (buyerType === "fpo" ||
+      buyerType === "sub-nursery" ||
+      buyerType === "tender");
 
   const currentStage = submittedResult
     ? 3
@@ -197,27 +206,25 @@ export function ProformaCheckoutWorkspace({
 
   const validateClientFields = (): Record<string, string> => {
     const errors: Record<string, string> = {};
-    if (organizationName.trim().length < 2) {
-      errors.organizationName =
-        "Enter orchard, FPO, sub-nursery, or department name.";
-    }
     if (contactName.trim().length < 2) {
-      errors.contactName = "Enter contact person name.";
+      errors.contactName = "Please enter your full name.";
     }
     if (!isValidIndianPhone(phone)) {
       errors.phone =
-        "Enter a valid 10-digit Indian mobile number (starts with 6–9).";
-    }
-    const cleanGstin = normalizeGstin(gstin);
-    if (showGstRequiredOption && isGstRegistered && !cleanGstin) {
-      errors.gstin =
-        "GSTIN is required when marked as GST-registered.";
-    } else if (cleanGstin && !isValidGstin(cleanGstin)) {
-      errors.gstin =
-        "Invalid 15-character GSTIN format (e.g. 27AABCU9603R1ZM).";
+        "Enter a valid 10-digit Indian mobile / WhatsApp number (starts with 6–9).";
     }
     if (deliveryDistrict.trim().length < 2) {
-      errors.deliveryDistrict = "Enter delivery district / taluka.";
+      errors.deliveryDistrict = "Enter your delivery district or taluka.";
+    }
+
+    if (showGstBillingOptions) {
+      const cleanGstin = normalizeGstin(gstin);
+      if (showGstRequiredOption && isGstRegistered && !cleanGstin) {
+        errors.gstin = "GSTIN is required when marked as GST-registered.";
+      } else if (cleanGstin && !isValidGstin(cleanGstin)) {
+        errors.gstin =
+          "Invalid 15-character GSTIN format (e.g. 27AABCU9603R1ZM).";
+      }
     }
     return errors;
   };
@@ -227,12 +234,12 @@ export function ProformaCheckoutWorkspace({
     setSubmitError(null);
 
     if (evaluatedDraft.rows.length === 0) {
-      setSubmitError("Your BOQ draft is empty. Add wholesale SKUs first.");
+      setSubmitError("Your quote list is empty. Add plants or seeds first.");
       return;
     }
     if (evaluatedDraft.moqViolations > 0) {
       setSubmitError(
-        "One or more lines are below MOQ. Snap all lines to MOQ before generating a Proforma."
+        "One or more items are below minimum lot quantity. Tap Snap to Min. before continuing."
       );
       return;
     }
@@ -240,22 +247,32 @@ export function ProformaCheckoutWorkspace({
     const clientErrs = validateClientFields();
     if (Object.keys(clientErrs).length > 0) {
       setFieldErrors(clientErrs);
-      setSubmitError("Please fix the highlighted buyer details below.");
+      setSubmitError("Please check the highlighted fields below.");
       return;
     }
     setFieldErrors({});
     setSubmitting(true);
+
+    const effectiveBuyerType: BuyerType = showGstBillingOptions
+      ? buyerType
+      : "orchardist";
+    const effectiveOrgName = showGstBillingOptions
+      ? organizationName.trim() || contactName.trim()
+      : contactName.trim();
+    const effectiveGstin = showGstBillingOptions
+      ? normalizeGstin(gstin) || undefined
+      : undefined;
 
     try {
       const response = await fetch("/api/proforma", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          buyerType,
-          organizationName: organizationName.trim(),
+          buyerType: effectiveBuyerType,
+          organizationName: effectiveOrgName,
           contactName: contactName.trim(),
           phone: normalizeIndianPhone(phone),
-          gstin: normalizeGstin(gstin) || undefined,
+          gstin: effectiveGstin,
           isGstRegistered: showGstRequiredOption ? isGstRegistered : false,
           deliveryState,
           deliveryDistrict: deliveryDistrict.trim(),
@@ -281,7 +298,7 @@ export function ProformaCheckoutWorkspace({
         setSubmitError(
           lineMsgs.length > 0
             ? `${failure.error} (${lineMsgs.join("; ")})`
-            : failure.error || "Unable to generate proforma quote."
+            : failure.error || "Unable to generate instant price quote."
         );
         return;
       }
@@ -290,7 +307,7 @@ export function ProformaCheckoutWorkspace({
       setSubmittedResult(data);
     } catch {
       setSubmitError(
-        "Network error while generating proforma quote. Please try again."
+        "Network error while creating your quote. Please try again."
       );
     } finally {
       setSubmitting(false);
@@ -301,27 +318,27 @@ export function ProformaCheckoutWorkspace({
     <div className="flex min-h-screen flex-col bg-stone-50 text-stone-900 print:min-h-0 print:bg-white">
       <SiteHeader
         activeRoute="proforma"
-        title="Proforma Quotation & Multi-Deck Booking Desk"
-        subtitle="4-Stage B2B Dispatch Pipeline"
+        title="Instant Price Quote & Farm Delivery Booking"
+        subtitle="3-Step Simple Nursery Quote"
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-6 pb-28 sm:px-6 sm:py-8 print:max-w-none print:p-0">
-        {/* 4-Stage Pipeline Banner (hidden on print) */}
+        {/* 4-Step Overview Banner (hidden on print) */}
         <section
-          aria-label="4-Stage B2B Dispatch Pipeline"
+          aria-label="Simple Quote Steps"
           className="print:hidden rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5"
         >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-800">
-                4-Stage B2B Dispatch Pipeline
+                Fast Farmer &amp; Orchard Booking
               </p>
               <h2 className="text-base font-bold text-stone-900 sm:text-lg">
-                Verify MOQs, Consignee GSTIN &amp; Generate Printable Proforma
+                Get Your Printable Price Quote &amp; WhatsApp Confirmation
               </h2>
             </div>
             <span className="rounded-md bg-stone-100 px-2.5 py-1 text-[11px] font-semibold text-stone-700">
-              No Courier COD · 25% Batch-Lock Token
+              No GST Required for Farmers · Safe Nursery Truck Delivery
             </span>
           </div>
 
@@ -377,39 +394,47 @@ export function ProformaCheckoutWorkspace({
           />
         ) : !hydrated ? (
           <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">
-            Loading your saved BOQ draft…
+            Loading your selected plants…
           </div>
         ) : evaluatedDraft.rows.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center">
             <h2 className="text-base font-bold text-stone-900">
-              No Wholesale Lots in Your BOQ Draft
+              No Plants or Seeds Selected Yet
             </h2>
             <p className="mt-1 text-xs text-stone-600">
-              Add MOQ-compliant grafted saplings, plug trays, or bulk seeds from
-              the catalog or Quick-BOQ Matrix first.
+              Pehle apni pasand ke paudhe ya beej chunein — fir yahan turant
+              price quote banayein.
             </p>
-            <Link
-              href="/#quick-boq-matrix"
-              className="mt-4 inline-block rounded-xl bg-emerald-800 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-900"
-            >
-              Go to Quick-BOQ Matrix →
-            </Link>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <Link
+                href="/"
+                className="inline-block rounded-xl bg-emerald-800 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-900"
+              >
+                Browse All Plants &amp; Seeds →
+              </Link>
+              <Link
+                href="/?view=table#quick-boq-matrix"
+                className="inline-block rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+              >
+                Open Fast Price List
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="grid gap-6 lg:grid-cols-12">
-            {/* Left Column: Stage 1 Review + Stage 2 Buyer Form */}
+            {/* Left Column: Selected Plants + Frictionless 3-Field Form */}
             <div className="min-w-0 space-y-6 lg:col-span-8">
-              {/* Stage 1: BOQ & Batch Allocation */}
+              {/* Stage 1: Selected Plants */}
               <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3">
                   <div>
                     <h2 className="text-base font-bold text-stone-900">
-                      1. BOQ &amp; Batch Allocation ({evaluatedDraft.rows.length}{" "}
-                      SKUs)
+                      1. Your Selected Plants &amp; Seeds (
+                      {evaluatedDraft.rows.length})
                     </h2>
                     <p className="text-xs text-stone-500">
-                      Prices are re-verified server-side against canonical
-                      wholesale slabs.
+                      Bulk slab discounts are applied automatically on your
+                      order.
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -419,90 +444,94 @@ export function ProformaCheckoutWorkspace({
                         onClick={handleSnapAllToMoq}
                         className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700"
                       >
-                        Snap All Lines to MOQ
+                        Fix Minimum Lots
                       </button>
                     )}
                     <Link
-                      href="/#quick-boq-matrix"
+                      href="/?view=table#quick-boq-matrix"
                       className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
                     >
-                      Edit in Matrix
+                      Edit in Fast Price List
                     </Link>
                   </div>
                 </div>
 
                 <div className="mt-3 space-y-2.5">
-                  {evaluatedDraft.rows.map(({ line, cultivar, pricing, batch }) => (
-                    <div
-                      key={cultivar.slug}
-                      className={`rounded-xl border p-3 text-xs ${
-                        pricing.ok
-                          ? "border-stone-200 bg-stone-50/70"
-                          : "border-red-300 bg-red-50/60"
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <h3 className="font-bold text-stone-900">
-                            {cultivar.name}
-                          </h3>
-                          <p className="mt-0.5 text-[11px] text-stone-600">
-                            {POLYBAG_SPEC_LABELS[cultivar.polybagSize]} · Batch{" "}
-                            <span className="font-mono font-semibold text-stone-800">
-                              {batch?.batchCode ?? "ON-DEMAND"}
-                            </span>{" "}
-                            {batch ? `(Ready ${batch.readyDate})` : ""}
-                          </p>
-                        </div>
+                  {evaluatedDraft.rows.map(
+                    ({ line, cultivar, pricing, batch }) => {
+                      const unitWord = UNIT_PLAIN_LABELS[cultivar.unitLabel];
+                      return (
+                        <div
+                          key={cultivar.slug}
+                          className={`rounded-xl border p-3 text-xs ${
+                            pricing.ok
+                              ? "border-stone-200 bg-stone-50/70"
+                              : "border-red-300 bg-red-50/60"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <h3 className="font-bold text-stone-900">
+                                {cultivar.name}
+                              </h3>
+                              <p className="mt-0.5 text-[11px] text-stone-600">
+                                {batch
+                                  ? `Ready ${batch.readyDate}`
+                                  : "Fresh nursery lot"}
+                              </p>
+                            </div>
 
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-stone-900 tabular-nums">
-                            {formatNumber(line.quantity)} {cultivar.unitLabel}s
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => removeLine(cultivar.slug)}
-                            className="rounded px-2 py-0.5 text-[11px] font-medium text-stone-500 hover:bg-stone-200"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      </div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-stone-900 tabular-nums">
+                                {formatNumber(line.quantity)} {unitWord}s
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => removeLine(cultivar.slug)}
+                                className="rounded px-2 py-0.5 text-[11px] font-medium text-stone-500 hover:bg-stone-200"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
 
-                      {!pricing.ok ? (
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-red-700">
-                          <span className="font-semibold">
-                            BELOW_MOQ: {pricing.message}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setLineQuantity(cultivar.slug, cultivar.moq, {
-                                selectedBatchCode: batch?.batchCode,
-                              })
-                            }
-                            className="rounded bg-red-700 px-2.5 py-1 text-[11px] font-semibold text-white"
-                          >
-                            Snap to {formatNumber(cultivar.moq)}
-                          </button>
+                          {!pricing.ok ? (
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-red-700">
+                              <span className="font-semibold">
+                                Minimum {formatNumber(cultivar.moq)} {unitWord}s
+                                required
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setLineQuantity(cultivar.slug, cultivar.moq, {
+                                    selectedBatchCode: batch?.batchCode,
+                                  })
+                                }
+                                className="rounded bg-red-700 px-2.5 py-1 text-[11px] font-semibold text-white"
+                              >
+                                Set Min. {formatNumber(cultivar.moq)}
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-stone-200/80 pt-2">
+                              <span className="font-medium text-emerald-800">
+                                {pricing.tierLabel} ·{" "}
+                                {formatInr(pricing.unitPriceInr)}/{unitWord}
+                              </span>
+                              <span className="font-bold text-stone-900 tabular-nums">
+                                {formatInr(pricing.subtotalInr)}
+                              </span>
+                            </div>
+                          )}
                         </div>
-                      ) : (
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-stone-200/80 pt-2">
-                          <span className="font-medium text-emerald-800">
-                            {pricing.tierLabel} · {formatInr(pricing.unitPriceInr)}
-                            /{cultivar.unitLabel}
-                          </span>
-                          <span className="font-bold text-stone-900 tabular-nums">
-                            {formatInr(pricing.subtotalInr)}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                      );
+                    }
+                  )}
                 </div>
               </section>
 
-              {/* Stage 2: Buyer & GST/FPO Details Form */}
+              {/* Stage 2: Frictionless 3-Field Farmer Checkout */}
               <form
                 onSubmit={handleSubmit}
                 noValidate
@@ -510,254 +539,299 @@ export function ProformaCheckoutWorkspace({
               >
                 <div className="border-b border-stone-200 pb-3">
                   <h2 className="text-base font-bold text-stone-900">
-                    2. Buyer &amp; GST / FPO Consignee Details
+                    2. Where Should We Send Your Price Quote?
                   </h2>
                   <p className="text-xs text-stone-500">
-                    Required to issue an official GST Proforma Invoice and lock
-                    your polyhouse batch allocation.
+                    Bas yeh 3 jaankari bharein — turant aapka quote aur WhatsApp
+                    message tayyar ho jayega.
                   </p>
                 </div>
 
                 <div className="mt-4 space-y-4">
-                  {/* Buyer Classification */}
+                  {/* Field 1: Full Name */}
                   <div>
-                    <span className="block text-xs font-semibold text-stone-700">
-                      Buyer Classification
+                    <label
+                      htmlFor="pf-contact"
+                      className="block text-xs font-bold text-stone-800"
+                    >
+                      1. Full Name *
+                    </label>
+                    <p className="text-[11px] text-stone-500">
+                      Apna poora naam likhein (e.g. Rajesh Patel)
+                    </p>
+                    <input
+                      id="pf-contact"
+                      type="text"
+                      required
+                      value={contactName}
+                      onChange={(e) => setContactName(e.target.value)}
+                      placeholder="e.g. Rajesh Deshmukh"
+                      className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                    />
+                    {fieldErrors.contactName && (
+                      <p className="mt-1 text-[11px] font-medium text-red-700">
+                        {fieldErrors.contactName}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Field 2: Mobile / WhatsApp Number */}
+                  <div>
+                    <label
+                      htmlFor="pf-phone"
+                      className="block text-xs font-bold text-stone-800"
+                    >
+                      2. Mobile / WhatsApp Number *
+                    </label>
+                    <p className="text-[11px] text-stone-500">
+                      Quote PDF aur live nursery video isi WhatsApp number par
+                      milega
+                    </p>
+                    <input
+                      id="pf-phone"
+                      type="tel"
+                      required
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="10-digit mobile number (e.g. 9876543210)"
+                      className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm text-stone-900 tabular-nums focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                    />
+                    {fieldErrors.phone && (
+                      <p className="mt-1 text-[11px] font-medium text-red-700">
+                        {fieldErrors.phone}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Field 3: Delivery State + District */}
+                  <div>
+                    <span className="block text-xs font-bold text-stone-800">
+                      3. Delivery State &amp; District *
                     </span>
-                    <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      {BUYER_TYPES.map((type) => (
-                        <button
-                          key={type}
-                          type="button"
-                          onClick={() => setBuyerType(type)}
-                          className={`rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
-                            buyerType === type
-                              ? "border-emerald-800 bg-emerald-50 text-emerald-950 ring-1 ring-emerald-800"
-                              : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
-                          }`}
-                        >
-                          {BUYER_TYPE_LABELS[type]}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="pf-org"
-                        className="block text-xs font-semibold text-stone-700"
-                      >
-                        Organization / Orchard / FPO Name *
-                      </label>
-                      <input
-                        id="pf-org"
-                        type="text"
-                        required
-                        value={organizationName}
-                        onChange={(e) => setOrganizationName(e.target.value)}
-                        placeholder="e.g. Sahyadri Orchardists FPO"
-                        className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-                      />
-                      {fieldErrors.organizationName && (
-                        <p className="mt-1 text-[11px] font-medium text-red-700">
-                          {fieldErrors.organizationName}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="pf-contact"
-                        className="block text-xs font-semibold text-stone-700"
-                      >
-                        Authorized Contact Person *
-                      </label>
-                      <input
-                        id="pf-contact"
-                        type="text"
-                        required
-                        value={contactName}
-                        onChange={(e) => setContactName(e.target.value)}
-                        placeholder="e.g. Rajesh Deshmukh"
-                        className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-                      />
-                      {fieldErrors.contactName && (
-                        <p className="mt-1 text-[11px] font-medium text-red-700">
-                          {fieldErrors.contactName}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="pf-phone"
-                        className="block text-xs font-semibold text-stone-700"
-                      >
-                        WhatsApp / Mobile Number (India) *
-                      </label>
-                      <input
-                        id="pf-phone"
-                        type="tel"
-                        required
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="9876543210 or +91 9876543210"
-                        className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm text-stone-900 tabular-nums focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-                      />
-                      {fieldErrors.phone && (
-                        <p className="mt-1 text-[11px] font-medium text-red-700">
-                          {fieldErrors.phone}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <label
-                          htmlFor="pf-gstin"
-                          className="block text-xs font-semibold text-stone-700"
-                        >
-                          GSTIN{" "}
-                          {showGstRequiredOption && isGstRegistered
-                            ? "*"
-                            : "(Optional)"}
+                    <p className="text-[11px] text-stone-500">
+                      Aapka rajya aur jila chunein jahan paudhe bhejne hain
+                    </p>
+                    <div className="mt-1.5 grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="pf-state" className="sr-only">
+                          Delivery State
                         </label>
-                        {gstHint && (
-                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-900">
-                            State: {gstHint}
-                          </span>
+                        <select
+                          id="pf-state"
+                          value={deliveryState}
+                          onChange={(e) => setDeliveryState(e.target.value)}
+                          className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                        >
+                          {INDIAN_STATES.map((stateName) => (
+                            <option key={stateName} value={stateName}>
+                              {stateName}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label htmlFor="pf-district" className="sr-only">
+                          Delivery District
+                        </label>
+                        <input
+                          id="pf-district"
+                          type="text"
+                          required
+                          value={deliveryDistrict}
+                          onChange={(e) => setDeliveryDistrict(e.target.value)}
+                          placeholder="District / Taluka (e.g. Nashik)"
+                          className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                        />
+                        {fieldErrors.deliveryDistrict && (
+                          <p className="mt-1 text-[11px] font-medium text-red-700">
+                            {fieldErrors.deliveryDistrict}
+                          </p>
                         )}
                       </div>
-                      <input
-                        id="pf-gstin"
-                        type="text"
-                        maxLength={15}
-                        value={gstin}
-                        onChange={(e) => setGstin(e.target.value.toUpperCase())}
-                        placeholder="e.g. 27AABCU9603R1ZM"
-                        className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 font-mono text-sm uppercase text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-                      />
-                      {showGstRequiredOption && (
-                        <label className="mt-1.5 flex items-center gap-2 text-[11px] text-stone-700">
-                          <input
-                            type="checkbox"
-                            checked={isGstRegistered}
-                            onChange={(e) =>
-                              setIsGstRegistered(e.target.checked)
-                            }
-                            className="rounded border-stone-300 text-emerald-800 focus:ring-emerald-700"
-                          />
-                          Entity is GST-registered (enforces valid 15-char GSTIN)
-                        </label>
-                      )}
-                      {fieldErrors.gstin && (
-                        <p className="mt-1 text-[11px] font-medium text-red-700">
-                          {fieldErrors.gstin}
-                        </p>
-                      )}
                     </div>
                   </div>
 
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="pf-state"
-                        className="block text-xs font-semibold text-stone-700"
-                      >
-                        Delivery State *
-                      </label>
-                      <select
-                        id="pf-state"
-                        value={deliveryState}
-                        onChange={(e) => setDeliveryState(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-                      >
-                        {INDIAN_STATES.map((stateName) => (
-                          <option key={stateName} value={stateName}>
-                            {stateName}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="pf-district"
-                        className="block text-xs font-semibold text-stone-700"
-                      >
-                        Delivery District / Taluka *
-                      </label>
-                      <input
-                        id="pf-district"
-                        type="text"
-                        required
-                        value={deliveryDistrict}
-                        onChange={(e) => setDeliveryDistrict(e.target.value)}
-                        placeholder="e.g. Nashik / Niphad"
-                        className="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-                      />
-                      {fieldErrors.deliveryDistrict && (
-                        <p className="mt-1 text-[11px] font-medium text-red-700">
-                          {fieldErrors.deliveryDistrict}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="pf-window"
-                        className="block text-xs font-semibold text-stone-700"
-                      >
-                        Target Dispatch Window
-                      </label>
-                      <select
-                        id="pf-window"
-                        value={targetDispatchWindow}
-                        onChange={(e) =>
-                          setTargetDispatchWindow(e.target.value)
-                        }
-                        className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-                      >
-                        {DISPATCH_WINDOWS.map((win) => (
-                          <option key={win} value={win}>
-                            {win}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <span className="block text-xs font-semibold text-stone-700">
-                        Transport Mode
+                  {/* Optional GST / Subsidy / Firm Toggle */}
+                  <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowGstBillingOptions((v) => !v)}
+                      aria-expanded={showGstBillingOptions}
+                      className="flex w-full items-center justify-between text-left text-xs font-bold text-emerald-900 hover:text-emerald-700"
+                    >
+                      <span>
+                        + Need a GST Invoice or Subsidy Bill? (Optional)
                       </span>
-                      <div className="mt-1 grid grid-cols-1 gap-1.5">
-                        {TRANSPORT_MODES.map((mode) => (
-                          <label
-                            key={mode}
-                            className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${
-                              transportMode === mode
-                                ? "border-emerald-700 bg-emerald-50 text-emerald-950"
-                                : "border-stone-300 bg-white text-stone-700"
-                            }`}
-                          >
+                      <span className="rounded-md border border-emerald-200 bg-white px-2 py-0.5 text-[11px]">
+                        {showGstBillingOptions ? "Hide" : "Open"}
+                      </span>
+                    </button>
+                    <p className="mt-0.5 text-[11px] text-stone-500">
+                      FPO, Nursery Dealer, Govt. Tender ya bank subsidy ke liye
+                      yahan firm &amp; GSTIN daal sakte hain.
+                    </p>
+
+                    {showGstBillingOptions && (
+                      <div className="mt-4 space-y-4 border-t border-stone-200 pt-4">
+                        {/* Buyer Category */}
+                        <div>
+                          <span className="block text-xs font-semibold text-stone-700">
+                            Buyer Category
+                          </span>
+                          <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            {BUYER_TYPES.map((type) => (
+                              <button
+                                key={type}
+                                type="button"
+                                onClick={() => setBuyerType(type)}
+                                className={`rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
+                                  buyerType === type
+                                    ? "border-emerald-800 bg-emerald-50 text-emerald-950 ring-1 ring-emerald-800"
+                                    : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                                }`}
+                              >
+                                {BUYER_TYPE_LABELS[type]}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div>
+                            <label
+                              htmlFor="pf-org"
+                              className="block text-xs font-semibold text-stone-700"
+                            >
+                              Organization / Farm / FPO Name (Optional)
+                            </label>
+                            <p className="text-[11px] text-stone-500">
+                              Khaali chhodne par aapka naam bill par aayega
+                            </p>
                             <input
-                              type="radio"
-                              name="transportMode"
-                              value={mode}
-                              checked={transportMode === mode}
-                              onChange={() => setTransportMode(mode)}
-                              className="text-emerald-800 focus:ring-emerald-700"
+                              id="pf-org"
+                              type="text"
+                              value={organizationName}
+                              onChange={(e) =>
+                                setOrganizationName(e.target.value)
+                              }
+                              placeholder="e.g. Sahyadri Orchardists FPO"
+                              className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
                             />
-                            {TRANSPORT_MODE_LABELS[mode]}
-                          </label>
-                        ))}
+                            {fieldErrors.organizationName && (
+                              <p className="mt-1 text-[11px] font-medium text-red-700">
+                                {fieldErrors.organizationName}
+                              </p>
+                            )}
+                          </div>
+
+                          <div>
+                            <div className="flex items-center justify-between gap-2">
+                              <label
+                                htmlFor="pf-gstin"
+                                className="block text-xs font-semibold text-stone-700"
+                              >
+                                GSTIN{" "}
+                                {showGstRequiredOption && isGstRegistered
+                                  ? "*"
+                                  : "(Optional)"}
+                              </label>
+                              {gstHint && (
+                                <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-900">
+                                  State: {gstHint}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-stone-500">
+                              15-digit GSTIN (agar GST bill chahiye toh)
+                            </p>
+                            <input
+                              id="pf-gstin"
+                              type="text"
+                              maxLength={15}
+                              value={gstin}
+                              onChange={(e) =>
+                                setGstin(e.target.value.toUpperCase())
+                              }
+                              placeholder="e.g. 27AABCU9603R1ZM"
+                              className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 font-mono text-sm uppercase text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                            />
+                            {showGstRequiredOption && (
+                              <label className="mt-1.5 flex items-center gap-2 text-[11px] text-stone-700">
+                                <input
+                                  type="checkbox"
+                                  checked={isGstRegistered}
+                                  onChange={(e) =>
+                                    setIsGstRegistered(e.target.checked)
+                                  }
+                                  className="rounded border-stone-300 text-emerald-800 focus:ring-emerald-700"
+                                />
+                                Entity is GST-registered (requires valid
+                                15-char GSTIN)
+                              </label>
+                            )}
+                            {fieldErrors.gstin && (
+                              <p className="mt-1 text-[11px] font-medium text-red-700">
+                                {fieldErrors.gstin}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div>
+                            <label
+                              htmlFor="pf-window"
+                              className="block text-xs font-semibold text-stone-700"
+                            >
+                              When Do You Want Delivery?
+                            </label>
+                            <select
+                              id="pf-window"
+                              value={targetDispatchWindow}
+                              onChange={(e) =>
+                                setTargetDispatchWindow(e.target.value)
+                              }
+                              className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                            >
+                              {DISPATCH_WINDOWS.map((win) => (
+                                <option key={win} value={win}>
+                                  {win}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <span className="block text-xs font-semibold text-stone-700">
+                              Delivery Preference
+                            </span>
+                            <div className="mt-1 grid grid-cols-1 gap-1.5">
+                              {TRANSPORT_MODES.map((mode) => (
+                                <label
+                                  key={mode}
+                                  className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${
+                                    transportMode === mode
+                                      ? "border-emerald-700 bg-emerald-50 text-emerald-950"
+                                      : "border-stone-300 bg-white text-stone-700"
+                                  }`}
+                                >
+                                  <input
+                                    type="radio"
+                                    name="transportMode"
+                                    value={mode}
+                                    checked={transportMode === mode}
+                                    onChange={() => setTransportMode(mode)}
+                                    className="text-emerald-800 focus:ring-emerald-700"
+                                  />
+                                  {PLAIN_TRANSPORT_LABELS[mode]}
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
 
                   {submitError && (
@@ -771,63 +845,43 @@ export function ProformaCheckoutWorkspace({
                     disabled={
                       submitting || evaluatedDraft.moqViolations > 0
                     }
-                    className="w-full rounded-xl bg-emerald-800 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-500"
+                    className="w-full rounded-xl bg-emerald-800 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-500"
                   >
                     {submitting
-                      ? "Re-Validating Slabs & Generating Proforma…"
+                      ? "Creating Your Instant Price Quote…"
                       : evaluatedDraft.moqViolations > 0
-                        ? "Resolve MOQ Shortfalls to Generate Proforma"
-                        : "Generate Official GST Proforma Quote →"}
+                        ? "Fix Minimum Lots Above to Continue"
+                        : "Get Instant Price Quote →"}
                   </button>
                 </div>
               </form>
             </div>
 
-            {/* Right Column: Sticky Freight & Financial Preview */}
+            {/* Right Column: Sticky Plain-Language Truck & Total Summary */}
             <aside className="lg:col-span-4">
               <div className="sticky top-4 space-y-4 rounded-2xl border border-stone-200 bg-stone-900 p-4 text-stone-100 shadow-md sm:p-5">
                 <div className="border-b border-stone-700 pb-3">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
-                    Dispatch &amp; Quote Summary
+                    Your Quote Summary
                   </p>
                   <h2 className="text-base font-bold text-white">
-                    {formatNumber(evaluatedDraft.totalUnits)} Wholesale Units
+                    {formatNumber(evaluatedDraft.totalUnits)} Total Units
                   </h2>
                 </div>
 
-                <div className="space-y-2 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-stone-400">14ft Eicher Fit</span>
-                    <span className="font-semibold text-white tabular-nums">
-                      {evaluatedDraft.truckload.eicher14ft.utilizationPct}% (
-                      {evaluatedDraft.truckload.eicher14ft.trucksRequired} truck
-                      {evaluatedDraft.truckload.eicher14ft.trucksRequired === 1
-                        ? ""
-                        : "s"}
-                      )
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-stone-400">22ft Multi-Deck Fit</span>
-                    <span className="font-semibold text-white tabular-nums">
-                      {evaluatedDraft.truckload.multiDeck22ft.utilizationPct}% (
-                      {evaluatedDraft.truckload.multiDeck22ft.trucksRequired}{" "}
-                      truck
-                      {evaluatedDraft.truckload.multiDeck22ft
-                        .trucksRequired === 1
-                        ? ""
-                        : "s"}
-                      )
-                    </span>
-                  </div>
-                  <p className="rounded-lg bg-stone-800 px-3 py-2 text-[11px] text-stone-200">
-                    {evaluatedDraft.truckload.recommendationReason}
+                <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-3">
+                  <p className="text-xs font-bold text-emerald-300">
+                    {getPlainTruckDeliveryText(evaluatedDraft.truckload)}
+                  </p>
+                  <p className="mt-1 text-[11px] text-stone-300">
+                    Plants are packed on multi-shelf nursery racks so branches
+                    stay safe during road transport.
                   </p>
                 </div>
 
                 <dl className="space-y-2 border-t border-stone-700 pt-3 text-xs">
                   <div className="flex justify-between">
-                    <dt className="text-stone-400">Subtotal (Ex-Nursery)</dt>
+                    <dt className="text-stone-400">Plant Total (Ex-Nursery)</dt>
                     <dd className="font-semibold text-white tabular-nums">
                       {formatInr(evaluatedDraft.subtotalInr)}
                     </dd>
@@ -840,7 +894,7 @@ export function ProformaCheckoutWorkspace({
                   </div>
                   {evaluatedDraft.totalSavingsInr > 0 && (
                     <div className="flex justify-between text-emerald-300">
-                      <dt>Slab Savings</dt>
+                      <dt>Bulk Quantity Savings</dt>
                       <dd className="font-semibold tabular-nums">
                         -{formatInr(evaluatedDraft.totalSavingsInr)}
                       </dd>

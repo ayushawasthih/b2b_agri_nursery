@@ -88,24 +88,32 @@ export async function evaluateAndBuildProformaQuote(
   const fieldErrors: Record<string, string> = {};
   const lineErrors: Record<string, string> = {};
 
-  const buyerType = input.buyerType;
-  if (!buyerType || !BUYER_TYPES.includes(buyerType as BuyerType)) {
-    fieldErrors.buyerType = "Select a valid B2B buyer classification.";
-  }
-
-  const organizationName =
-    typeof input.organizationName === "string"
-      ? input.organizationName.trim()
-      : "";
-  if (organizationName.length < 2 || organizationName.length > 180) {
-    fieldErrors.organizationName =
-      "Enter your orchard, FPO, nursery, or department name (2–180 chars).";
+  const rawBuyerType =
+    typeof input.buyerType === "string" ? input.buyerType.trim() : "";
+  const buyerType: BuyerType =
+    rawBuyerType === ""
+      ? "orchardist"
+      : BUYER_TYPES.includes(rawBuyerType as BuyerType)
+        ? (rawBuyerType as BuyerType)
+        : ("invalid" as BuyerType);
+  if (!BUYER_TYPES.includes(buyerType)) {
+    fieldErrors.buyerType = "Select a valid buyer category.";
   }
 
   const contactName =
     typeof input.contactName === "string" ? input.contactName.trim() : "";
   if (contactName.length < 2 || contactName.length > 120) {
-    fieldErrors.contactName = "Enter a valid contact person name.";
+    fieldErrors.contactName = "Enter your full name.";
+  }
+
+  const rawOrganizationName =
+    typeof input.organizationName === "string"
+      ? input.organizationName.trim()
+      : "";
+  const organizationName = (rawOrganizationName || contactName).slice(0, 180);
+  if (organizationName.length < 2 || organizationName.length > 180) {
+    fieldErrors.organizationName =
+      "Enter your full name or farm / FPO name (2–180 chars).";
   }
 
   const rawPhone = typeof input.phone === "string" ? input.phone : "";

@@ -1,4 +1,4 @@
-import type { CultivarCategory, PolybagSize } from "./calc/types";
+import type { CultivarCategory, PolybagSize, TruckloadResult } from "./calc/types";
 import type { SeedBatchStatus } from "./seed-data";
 
 export function formatInr(amount: number): string {
@@ -14,16 +14,79 @@ export function formatNumber(value: number): string {
 }
 
 export const CATEGORY_LABELS: Record<CultivarCategory, string> = {
-  graft: "Mother-Block Grafted Saplings",
-  "plug-tray": "98-Cavity Plug Trays",
-  "bulk-seed": "Bulk Crop Seeds",
+  graft: "Fruit Plants",
+  "plug-tray": "Vegetable Seedlings",
+  "bulk-seed": "Crop Seeds",
 };
 
 export const CATEGORY_SHORT_LABELS: Record<CultivarCategory, string> = {
-  graft: "Grafted Saplings",
-  "plug-tray": "Plug Trays",
-  "bulk-seed": "Bulk Seeds",
+  graft: "Fruit Plants",
+  "plug-tray": "Vegetable Seedlings",
+  "bulk-seed": "Crop Seeds",
 };
+
+export const UNIT_PLAIN_LABELS: Record<"sapling" | "tray" | "kg", string> = {
+  sapling: "plant",
+  tray: "tray",
+  kg: "kg",
+};
+
+export const CULTIVAR_MATURITY_BADGES: Record<string, string> = {
+  "kesar-mango-graft": "Fruits in 2 Years",
+  "alphonso-ratnagiri-mango": "Fruits in 2.5 Years",
+  "taiwan-pink-guava": "Fruits in 10 Months",
+  "bhagwa-pomegranate": "Fruits in 14 Months",
+  "nagpur-mandarin-budded": "Fruits in 2 Years",
+  "grand-naine-banana-tc": "Harvest in 11 Months",
+  "arka-rakshak-tomato-plug": "Ready to Plant in 25 Days",
+  "teja-guntur-chilli-plug": "Ready to Plant in 28 Days",
+  "grafted-watermelon-plug": "Harvest in 70 Days",
+  "bhima-super-onion-seed": "Harvest in 105 Days",
+  "pkm1-moringa-drumstick-seed": "Pods in 6 Months",
+  "sunhemp-green-manure-seed": "Ready in 45 Days",
+};
+
+export function getMaturityBadge(slug: string): string {
+  return CULTIVAR_MATURITY_BADGES[slug] ?? "Field-Ready Lot";
+}
+
+export function getCultivarDisplayImage(imagePath: string): string {
+  if (
+    imagePath.startsWith("/images/cultivars/") &&
+    imagePath.endsWith(".svg")
+  ) {
+    return imagePath.replace(/\.svg$/, ".webp");
+  }
+  return imagePath;
+}
+
+export function getPlainTruckDeliveryText(truckload: TruckloadResult): string {
+  if (truckload.totalUnits <= 0) {
+    return "Safe Nursery Truck Delivery • Add plants to check truck space";
+  }
+  const activeTruck =
+    truckload.recommendedTruck === "14ft-eicher"
+      ? truckload.eicher14ft
+      : truckload.multiDeck22ft;
+
+  if (activeTruck.trucksRequired <= 1) {
+    return `Safe Nursery Truck Delivery • ~${Math.round(activeTruck.utilizationPct)}% of 1 Truck`;
+  }
+  return `Safe Nursery Truck Delivery • ${activeTruck.trucksRequired} Trucks (~${Math.round(activeTruck.lastTruckFillPct)}% last truck)`;
+}
+
+export function getWhatsAppVideoTourUrl(): string {
+  const rawEnv =
+    process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ??
+    process.env.NEXT_PUBLIC_DISPATCH_WHATSAPP ??
+    "";
+  const configured = rawEnv.replace(/\D/g, "");
+  const dispatchNumber =
+    configured.length >= 10 ? configured : "919800000000";
+  const text =
+    "Namaste! Please share a Live WhatsApp Video Tour of your current Fruit Plants & Vegetable Seedling nursery blocks.";
+  return `https://wa.me/${dispatchNumber}?text=${encodeURIComponent(text)}`;
+}
 
 export const POLYBAG_SPEC_LABELS: Record<PolybagSize, string> = {
   "5x7": '5×7" UV-HDPE Polybag',
@@ -40,17 +103,17 @@ export const BATCH_STATUS_META: Record<
   { label: string; badgeClass: string; dotClass: string }
 > = {
   ready: {
-    label: "Ready for Dispatch",
+    label: "Ready Now",
     badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
     dotClass: "bg-emerald-600",
   },
   hardening: {
-    label: "Shade-Net Hardening",
+    label: "Sun-Hardening",
     badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
     dotClass: "bg-amber-500",
   },
   propagating: {
-    label: "Mist / Propagating",
+    label: "Growing in Nursery",
     badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
     dotClass: "bg-slate-500",
   },

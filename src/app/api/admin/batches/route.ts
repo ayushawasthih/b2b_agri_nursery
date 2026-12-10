@@ -209,6 +209,8 @@ export async function PATCH(request: Request) {
 
   revalidateTag(BATCHES_CACHE_TAG);
   revalidatePath("/");
+  revalidatePath("/proforma");
+  revalidatePath("/catalog/[slug]", "page");
 
   return NextResponse.json(
     {

@@ -52,7 +52,7 @@ export const SEED_CULTIVARS: readonly SeedCultivar[] = [
     basePriceInr: 110,
     gstRate: 0,
     hsnCode: "0602",
-    imagePath: "/images/cultivars/kesar-mango-graft.svg",
+    imagePath: "/images/cultivars/kesar-mango-graft.webp",
     batches: [
       {
         batchCode: "KSR-26-B01",
@@ -95,7 +95,7 @@ export const SEED_CULTIVARS: readonly SeedCultivar[] = [
     basePriceInr: 125,
     gstRate: 0,
     hsnCode: "0602",
-    imagePath: "/images/cultivars/alphonso-ratnagiri-mango.svg",
+    imagePath: "/images/cultivars/alphonso-ratnagiri-mango.webp",
     batches: [
       {
         batchCode: "ALP-26-B01",
@@ -137,7 +137,7 @@ export const SEED_CULTIVARS: readonly SeedCultivar[] = [
     basePriceInr: 58,
     gstRate: 0,
     hsnCode: "0602",
-    imagePath: "/images/cultivars/taiwan-pink-guava.svg",
+    imagePath: "/images/cultivars/taiwan-pink-guava.webp",
     batches: [
       {
         batchCode: "TPG-26-B04",
@@ -180,7 +180,7 @@ export const SEED_CULTIVARS: readonly SeedCultivar[] = [
     basePriceInr: 48,
     gstRate: 0,
     hsnCode: "0602",
-    imagePath: "/images/cultivars/bhagwa-pomegranate.svg",
+    imagePath: "/images/cultivars/bhagwa-pomegranate.webp",
     batches: [
       {
         batchCode: "BHG-26-B03",
@@ -222,7 +222,7 @@ export const SEED_CULTIVARS: readonly SeedCultivar[] = [
     basePriceInr: 92,
     gstRate: 0,
     hsnCode: "0602",
-    imagePath: "/images/cultivars/nagpur-mandarin-budded.svg",
+    imagePath: "/images/cultivars/nagpur-mandarin-budded.webp",
     batches: [
       {
         batchCode: "NGP-27-B01",
@@ -255,7 +255,7 @@ export const SEED_CULTIVARS: readonly SeedCultivar[] = [
     basePriceInr: 22,
     gstRate: 0,
     hsnCode: "0602",
-    imagePath: "/images/cultivars/grand-naine-banana-tc.svg",
+    imagePath: "/images/cultivars/grand-naine-banana-tc.webp",
     batches: [
       {
         batchCode: "GN9-26-B09",
@@ -297,7 +297,7 @@ export const SEED_CULTIVARS: readonly SeedCultivar[] = [
     basePriceInr: 245,
     gstRate: 0,
     hsnCode: "0602",
-    imagePath: "/images/cultivars/arka-rakshak-tomato-plug.svg",
+    imagePath: "/images/cultivars/arka-rakshak-tomato-plug.webp",
     batches: [
       {
         batchCode: "ART-26-P11",
@@ -339,7 +339,7 @@ export const SEED_CULTIVARS: readonly SeedCultivar[] = [
     basePriceInr: 265,
     gstRate: 0,
     hsnCode: "0602",
-    imagePath: "/images/cultivars/teja-guntur-chilli-plug.svg",
+    imagePath: "/images/cultivars/teja-guntur-chilli-plug.webp",
     batches: [
       {
         batchCode: "TJC-26-P07",
@@ -372,7 +372,7 @@ export const SEED_CULTIVARS: readonly SeedCultivar[] = [
     basePriceInr: 590,
     gstRate: 0,
     hsnCode: "0602",
-    imagePath: "/images/cultivars/grafted-watermelon-plug.svg",
+    imagePath: "/images/cultivars/grafted-watermelon-plug.webp",
     batches: [
       {
         batchCode: "GWM-27-P02",
@@ -405,7 +405,7 @@ export const SEED_CULTIVARS: readonly SeedCultivar[] = [
     basePriceInr: 1450,
     gstRate: 0,
     hsnCode: "1209",
-    imagePath: "/images/cultivars/bhima-super-onion-seed.svg",
+    imagePath: "/images/cultivars/bhima-super-onion-seed.webp",
     batches: [
       {
         batchCode: "BSO-26-S01",
@@ -438,7 +438,7 @@ export const SEED_CULTIVARS: readonly SeedCultivar[] = [
     basePriceInr: 1850,
     gstRate: 0,
     hsnCode: "1209",
-    imagePath: "/images/cultivars/pkm1-moringa-drumstick-seed.svg",
+    imagePath: "/images/cultivars/pkm1-moringa-drumstick-seed.webp",
     batches: [
       {
         batchCode: "PKM-26-S03",
@@ -471,7 +471,7 @@ export const SEED_CULTIVARS: readonly SeedCultivar[] = [
     basePriceInr: 145,
     gstRate: 0,
     hsnCode: "1209",
-    imagePath: "/images/cultivars/sunhemp-green-manure-seed.svg",
+    imagePath: "/images/cultivars/sunhemp-green-manure-seed.webp",
     batches: [
       {
         batchCode: "SHP-26-S05",

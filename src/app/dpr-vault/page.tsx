@@ -6,9 +6,9 @@ import { getCatalogCultivars } from "@/lib/catalog";
 export const revalidate = 3600;
 
 export const metadata: Metadata = {
-  title: "DPR & Horticulture Subsidy Vault | Hi-Tech Nursery",
+  title: "Farm Profit & Subsidy Calculator | Hi-Tech Farm Nursery",
   description:
-    "NABARD term loan and NHB / MIDH subsidy documentation vault with a 5-year orchard DPR cost & yield estimator and printable A4 annexures.",
+    "Plan your 5-year fruit orchard cost, NHB / MIDH government subsidy, and expected farm income with printable bank DPR annexures.",
 };
 
 export default async function DprVaultPage() {
@@ -19,8 +19,8 @@ export default async function DprVaultPage() {
     <div className="flex min-h-screen flex-col bg-stone-50 text-stone-900 print:min-h-0 print:bg-white">
       <SiteHeader
         activeRoute="dpr-vault"
-        title="DPR & Horticulture Subsidy Vault"
-        subtitle="NABARD · NHB · MIDH Appraisal Desk"
+        title="Farm Profit & Subsidy Calculator"
+        subtitle="5-Year Orchard Cost, Subsidy & Income Planner"
       />
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-28 sm:px-6 sm:py-8 print:max-w-none print:p-0">

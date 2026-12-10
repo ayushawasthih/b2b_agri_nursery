@@ -220,7 +220,7 @@ export async function POST(request: Request) {
     };
   });
 
-  const tierCode = `HTN-DIST-${phone.slice(-4)}`;
+  const tierCode = `HTN-DIST-${phone}`;
   const roundedVolume = Math.floor(seasonalVolumeUnits);
 
   if (isDatabaseConfigured()) {

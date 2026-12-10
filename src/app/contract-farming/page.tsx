@@ -6,9 +6,9 @@ import { getCatalogCultivars } from "@/lib/catalog";
 export const revalidate = 3600;
 
 export const metadata: Metadata = {
-  title: "Contract Grafting & Distributor Portal | Hi-Tech Nursery",
+  title: "Contract & Dealer Rates | Hi-Tech Farm Nursery",
   description:
-    "Advance contract grafting schedules, tissue-culture lots, and trade-gated ex-polyhouse distributor rates for sub-nurseries and FPOs.",
+    "Advance contract plant booking schedules and trade-gated dealer rates for partner nurseries, FPOs, and bulk orchard projects.",
 };
 
 export default async function ContractFarmingPage() {
@@ -19,8 +19,8 @@ export default async function ContractFarmingPage() {
     <div className="flex min-h-screen flex-col bg-stone-50 text-stone-900">
       <SiteHeader
         activeRoute="contract-farming"
-        title="Advance Contract Grafting & Distributor Portal"
-        subtitle="Sub-Nurseries · FPOs · Institutional Contracts"
+        title="Contract & Dealer Rates"
+        subtitle="Partner Nurseries · FPOs · Advance Growing Contracts"
       />
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-28 sm:px-6 sm:py-8">

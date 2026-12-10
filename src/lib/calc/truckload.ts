@@ -64,12 +64,13 @@ function evaluateTruck(
       };
     });
 
-  const utilizationPct = round2(totalRatio * 100);
-  const trucksRequired = totalRatio > 0 ? Math.ceil(totalRatio) : 0;
+  const normalizedRatio = Math.round(totalRatio * 1e6) / 1e6;
+  const utilizationPct = round2(normalizedRatio * 100);
+  const trucksRequired = normalizedRatio > 0 ? Math.ceil(normalizedRatio) : 0;
 
   let lastTruckFillPct = 0;
   if (trucksRequired > 0) {
-    const remainder = totalRatio - Math.floor(totalRatio);
+    const remainder = normalizedRatio - Math.floor(normalizedRatio);
     lastTruckFillPct =
       remainder === 0 ? 100 : round2(remainder * 100);
   }
