@@ -1,0 +1,229 @@
+import type {
+  CultivarCategory,
+  PolybagSize,
+  TruckloadResult,
+} from "./calc/types";
+
+export const BUYER_TYPES = [
+  "orchardist",
+  "fpo",
+  "sub-nursery",
+  "tender",
+] as const;
+export type BuyerType = (typeof BUYER_TYPES)[number];
+
+export const TRANSPORT_MODES = [
+  "nursery-multideck",
+  "ex-nursery-pickup",
+] as const;
+export type TransportMode = (typeof TRANSPORT_MODES)[number];
+
+export const BUYER_TYPE_LABELS: Record<BuyerType, string> = {
+  orchardist: "Commercial Orchardist",
+  fpo: "Farmer Producer Org (FPO)",
+  "sub-nursery": "Sub-Nursery / Agri-Dealer",
+  tender: "Govt. / Institutional Tender",
+};
+
+export const TRANSPORT_MODE_LABELS: Record<TransportMode, string> = {
+  "nursery-multideck": "Nursery Multi-Deck Arrangement",
+  "ex-nursery-pickup": "Ex-Nursery Buyer Pickup",
+};
+
+export const DISPATCH_WINDOWS = [
+  "Immediate (Ready Lots)",
+  "Within 15 Days",
+  "15–30 Days (Post Hardening)",
+  "30–60 Days (Seasonal Planting)",
+] as const;
+
+export const INDIAN_STATES = [
+  "Andhra Pradesh",
+  "Assam",
+  "Bihar",
+  "Chhattisgarh",
+  "Gujarat",
+  "Haryana",
+  "Himachal Pradesh",
+  "Jharkhand",
+  "Karnataka",
+  "Kerala",
+  "Madhya Pradesh",
+  "Maharashtra",
+  "Odisha",
+  "Punjab",
+  "Rajasthan",
+  "Tamil Nadu",
+  "Telangana",
+  "Uttar Pradesh",
+  "Uttarakhand",
+  "West Bengal",
+] as const;
+
+export const GSTIN_STATE_CODES: Record<string, string> = {
+  "01": "Jammu & Kashmir",
+  "02": "Himachal Pradesh",
+  "03": "Punjab",
+  "04": "Chandigarh",
+  "05": "Uttarakhand",
+  "06": "Haryana",
+  "07": "Delhi",
+  "08": "Rajasthan",
+  "09": "Uttar Pradesh",
+  "10": "Bihar",
+  "18": "Assam",
+  "19": "West Bengal",
+  "20": "Jharkhand",
+  "21": "Odisha",
+  "22": "Chhattisgarh",
+  "23": "Madhya Pradesh",
+  "24": "Gujarat",
+  "27": "Maharashtra",
+  "29": "Karnataka",
+  "30": "Goa",
+  "32": "Kerala",
+  "33": "Tamil Nadu",
+  "36": "Telangana",
+  "37": "Andhra Pradesh",
+};
+
+export const INDIAN_PHONE_REGEX = /^[6-9]\d{9}$/;
+export const INDIAN_GSTIN_REGEX =
+  /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+
+export function normalizeIndianPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) {
+    return digits.slice(2);
+  }
+  if (digits.length === 11 && digits.startsWith("0")) {
+    return digits.slice(1);
+  }
+  return digits;
+}
+
+export function isValidIndianPhone(raw: string): boolean {
+  return INDIAN_PHONE_REGEX.test(normalizeIndianPhone(raw));
+}
+
+export function normalizeGstin(raw: string): string {
+  return raw.trim().toUpperCase();
+}
+
+export function isValidGstin(raw: string): boolean {
+  return INDIAN_GSTIN_REGEX.test(normalizeGstin(raw));
+}
+
+export function getGstinStateHint(raw: string): string | null {
+  const clean = normalizeGstin(raw);
+  if (clean.length < 2) return null;
+  const code = clean.slice(0, 2);
+  return GSTIN_STATE_CODES[code] ?? null;
+}
+
+export interface ProformaRequestLine {
+  slug?: string;
+  cultivarId?: number;
+  quantity: number;
+  preferredBatchCode?: string;
+}
+
+export interface ProformaSubmissionInput {
+  buyerType: BuyerType;
+  organizationName: string;
+  contactName: string;
+  phone: string;
+  gstin?: string;
+  isGstRegistered?: boolean;
+  deliveryState: string;
+  deliveryDistrict: string;
+  targetDispatchWindow: string;
+  transportMode: TransportMode;
+  items: ProformaRequestLine[];
+}
+
+export interface CanonicalProformaLine {
+  cultivarId: number;
+  slug: string;
+  name: string;
+  category: CultivarCategory;
+  polybagSize: PolybagSize;
+  hsnCode: string;
+  moq: number;
+  quantity: number;
+  unitLabel: string;
+  tierLabel: string;
+  unitPriceInr: number;
+  gstRatePct: number;
+  gstInr: number;
+  subtotalInr: number;
+  lineTotalInr: number;
+  savingsVsBaseInr: number;
+  batchCode: string;
+  batchReadyDate: string;
+  hardeningDays: number;
+  polyhouseBlock: string;
+}
+
+export interface ProformaQuoteRecord {
+  quoteNumber: string;
+  issuedAtIso: string;
+  validUntilIso: string;
+  buyerType: BuyerType;
+  organizationName: string;
+  contactName: string;
+  phone: string;
+  gstin: string | null;
+  deliveryState: string;
+  deliveryDistrict: string;
+  targetDispatchWindow: string;
+  transportMode: TransportMode;
+  items: CanonicalProformaLine[];
+  totalUnits: number;
+  subtotalInr: number;
+  gstInr: number;
+  totalInr: number;
+  totalSavingsInr: number;
+  truckload: TruckloadResult;
+  recommendedTruck: string;
+  truckUtilizationPct: number;
+}
+
+const DISPATCH_WHATSAPP_NUMBER = "919800000000";
+
+export function buildWhatsAppQuoteUrl(quote: ProformaQuoteRecord): string {
+  const itemSummary = quote.items
+    .map(
+      (item, idx) =>
+        `${idx + 1}. ${item.name} — ${item.quantity.toLocaleString("en-IN")} ${item.unitLabel}s @ ₹${item.unitPriceInr} (Batch ${item.batchCode})`
+    )
+    .join("\n");
+
+  const message = [
+    `*B2B PROFORMA BOOKING INQUIRY*`,
+    `Quote #: *${quote.quoteNumber}*`,
+    `Buyer: ${quote.organizationName} (${BUYER_TYPE_LABELS[quote.buyerType]})`,
+    `Contact: ${quote.contactName} | +91 ${quote.phone}`,
+    quote.gstin ? `GSTIN: ${quote.gstin}` : "GSTIN: Unregistered / Exempt",
+    `Delivery: ${quote.deliveryDistrict}, ${quote.deliveryState}`,
+    `Dispatch: ${quote.targetDispatchWindow} (${TRANSPORT_MODE_LABELS[quote.transportMode]})`,
+    ``,
+    `*Line Items:*`,
+    itemSummary,
+    ``,
+    `Total Units: ${quote.totalUnits.toLocaleString("en-IN")}`,
+    `Proforma Value: ₹${quote.totalInr.toLocaleString("en-IN")}`,
+    `Logistics: ${quote.truckload.recommendationReason}`,
+    ``,
+    `Please confirm batch lock & proforma bank details.`,
+  ].join("\n");
+
+  const rawEnv =
+    process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ??
+    process.env.NEXT_PUBLIC_DISPATCH_WHATSAPP ??
+    "";
+  const configured = rawEnv.replace(/\D/g, "");
+  const dispatchNumber =
+    configured.length >= 10 ? configured : DISPATCH_WHATSAPP_NUMBER;
+  return `https://wa.me/${dispatchNumber}?text=${encodeURIComponent(message)}`;
+}
