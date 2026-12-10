@@ -1,25 +1,14 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { isDatabaseConfigured } from "@/db";
-import { verifyAdminToken } from "@/lib/admin-auth";
+import { requireAdminAuth } from "@/lib/admin-auth";
 import { BATCHES_CACHE_TAG } from "@/lib/catalog";
 import { seedCatalogToMysql } from "@/lib/db-seed";
 import { NO_STORE_HEADERS } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
-  const auth = verifyAdminToken(request);
-  if (!auth.ok) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error:
-          auth.reason === "UNCONFIGURED"
-            ? "ADMIN_SECRET_TOKEN is not configured on the server."
-            : "Unauthorized: valid ADMIN_SECRET_TOKEN required.",
-      },
-      { status: 401, headers: NO_STORE_HEADERS }
-    );
-  }
+  const authError = requireAdminAuth(request);
+  if (authError) return authError;
 
   if (!isDatabaseConfigured()) {
     return NextResponse.json(

@@ -78,6 +78,20 @@ function contractSpecForCategory(category: CultivarCategory): {
 }
 
 export async function POST(request: Request) {
+  if (
+    process.env.NODE_ENV === "production" &&
+    !process.env.DISTRIBUTOR_ACCESS_PIN?.trim()
+  ) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          "Distributor portal is unavailable: DISTRIBUTOR_ACCESS_PIN is not configured on the server.",
+      },
+      { status: 503, headers: NO_STORE_HEADERS }
+    );
+  }
+
   const rate = checkIpRateLimit("distributor-access", request, {
     maxRequests: 10,
     windowMs: 10 * 60 * 1000,

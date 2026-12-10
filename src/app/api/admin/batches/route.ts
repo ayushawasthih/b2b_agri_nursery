@@ -9,30 +9,20 @@ import {
   productionBatches,
   proformaInquiries,
 } from "@/db";
-import { verifyAdminToken } from "@/lib/admin-auth";
-import { BATCHES_CACHE_TAG, getCatalogCultivars } from "@/lib/catalog";
+import { requireAdminAuth } from "@/lib/admin-auth";
+import { BATCHES_CACHE_TAG, getAdminCultivarsList } from "@/lib/catalog";
+import {
+  readLocalCatalogStore,
+  writeLocalCatalogStore,
+} from "@/lib/local-catalog-store";
 import { NO_STORE_HEADERS, readBoundedJsonBody } from "@/lib/rate-limit";
 
-function unauthorizedResponse(reason?: string) {
-  return NextResponse.json(
-    {
-      ok: false,
-      error:
-        reason === "UNCONFIGURED"
-          ? "ADMIN_SECRET_TOKEN is not configured on the server."
-          : "Unauthorized: valid ADMIN_SECRET_TOKEN required.",
-    },
-    { status: 401, headers: NO_STORE_HEADERS }
-  );
-}
-
 export async function GET(request: Request) {
-  const auth = verifyAdminToken(request);
-  if (!auth.ok) {
-    return unauthorizedResponse(auth.reason);
-  }
+  const authError = requireAdminAuth(request);
+  if (authError) return authError;
 
-  const catalog = await getCatalogCultivars();
+  const { cultivars: catalog, mode: catalogMode } =
+    await getAdminCultivarsList();
   const batches = catalog.flatMap((c) =>
     c.batches.map((b) => ({
       cultivarSlug: c.slug,
@@ -42,7 +32,7 @@ export async function GET(request: Request) {
     }))
   );
 
-  let mode: "mysql" | "demo" = "demo";
+  let mode: "mysql" | "demo" = catalogMode;
   let recentInquiries: Array<{
     quoteNumber: string;
     buyerType: string;
@@ -97,10 +87,8 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const auth = verifyAdminToken(request);
-  if (!auth.ok) {
-    return unauthorizedResponse(auth.reason);
-  }
+  const authError = requireAdminAuth(request);
+  if (authError) return authError;
 
   const bodyResult = await readBoundedJsonBody(request, 16_384);
   if (!bodyResult.ok) {
@@ -205,6 +193,30 @@ export async function PATCH(request: Request) {
         { status: 500, headers: NO_STORE_HEADERS }
       );
     }
+  } else {
+    const store = readLocalCatalogStore();
+    let updatedLocal = false;
+    for (const c of store) {
+      for (const b of c.batches) {
+        if (b.batchCode === batchCode) {
+          if (updates.availableQty !== undefined) {
+            b.availableQty = updates.availableQty;
+          }
+          if (updates.reservedQty !== undefined) {
+            b.reservedQty = updates.reservedQty;
+          }
+          if (updates.status !== undefined) {
+            b.status = updates.status;
+          }
+          b.netAvailableQty = Math.max(0, b.availableQty - b.reservedQty);
+          updatedLocal = true;
+        }
+      }
+    }
+    if (updatedLocal) {
+      writeLocalCatalogStore(store);
+      persisted = true;
+    }
   }
 
   revalidateTag(BATCHES_CACHE_TAG);
@@ -219,8 +231,8 @@ export async function PATCH(request: Request) {
       batchCode,
       updates,
       note: persisted
-        ? "Batch updated in MySQL and ISR cache revalidated."
-        : "Demo mode (MySQL not configured): ISR cache revalidated; configure DATABASE_URL to persist batch edits.",
+        ? "Batch updated and live storefront cache refreshed."
+        : "Batch not found in store.",
     },
     { status: 200, headers: NO_STORE_HEADERS }
   );

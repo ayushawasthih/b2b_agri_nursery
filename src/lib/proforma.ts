@@ -139,8 +139,9 @@ export async function evaluateAndBuildProformaQuote(
       "Invalid 15-character Indian GSTIN format (e.g., 27AABCU9603R1ZM).";
   }
 
-  const deliveryState =
+  const rawDeliveryState =
     typeof input.deliveryState === "string" ? input.deliveryState.trim() : "";
+  const deliveryState = (rawDeliveryState || "India / Direct").slice(0, 80);
   if (deliveryState.length < 2 || deliveryState.length > 80) {
     fieldErrors.deliveryState = "Select a delivery state.";
   }
@@ -150,7 +151,8 @@ export async function evaluateAndBuildProformaQuote(
       ? input.deliveryDistrict.trim()
       : "";
   if (deliveryDistrict.length < 2 || deliveryDistrict.length > 80) {
-    fieldErrors.deliveryDistrict = "Enter the delivery district / taluka.";
+    fieldErrors.deliveryDistrict =
+      "Enter your village, taluka, or district (2–80 chars).";
   }
 
   const targetDispatchWindow =

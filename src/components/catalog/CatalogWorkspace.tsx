@@ -1,21 +1,30 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { AcreageCalculatorWidget } from "@/components/boq/AcreageCalculatorWidget";
 import { QuickBoqMatrix } from "@/components/boq/QuickBoqMatrix";
 import { useBoqDraft } from "@/components/boq/useBoqDraft";
+import {
+  KisanParchiModal,
+  type ParchiDraftRow,
+} from "@/components/kisan/KisanParchiModal";
 import { SiteFooter, SiteHeader } from "@/components/layout/SiteShell";
-import { calculateSlabPricing, calculateTruckload } from "@/lib/calc";
+import {
+  calculateRequiredSaplings,
+  calculateSlabPricing,
+  calculateTruckload,
+} from "@/lib/calc";
 import type { CultivarCategory, TruckLoadItem } from "@/lib/calc/types";
 import type { CatalogCultivar } from "@/lib/catalog-types";
 import {
-  CATEGORY_LABELS,
   formatInr,
   formatNumber,
-  getPlainTruckDeliveryText,
   getWhatsAppVideoTourUrl,
 } from "@/lib/format";
+import {
+  KISAN_UI,
+  getPlainTruckCopy,
+  useKisanI18n,
+} from "@/lib/kisan-i18n";
 import { CultivarCard } from "./CultivarCard";
 
 interface CatalogWorkspaceProps {
@@ -23,52 +32,29 @@ interface CatalogWorkspaceProps {
 }
 
 type CategoryFilter = "all" | CultivarCategory;
-type CatalogViewMode = "cards" | "table";
 
-const FILTER_TABS: ReadonlyArray<{ id: CategoryFilter; label: string }> = [
-  { id: "all", label: "All Plants & Seeds" },
-  { id: "graft", label: CATEGORY_LABELS.graft },
-  { id: "plug-tray", label: CATEGORY_LABELS["plug-tray"] },
-  { id: "bulk-seed", label: CATEGORY_LABELS["bulk-seed"] },
-];
-
-const NURSERY_PROOF_CARDS = [
-  {
-    title: "Mother Orchard Blocks",
-    caption: "True-to-type mother trees for healthy, sweet fruit harvests",
-    image: "/images/nursery/mother-orchard-blocks.webp",
-  },
-  {
-    title: "Hardened Grafted Saplings",
-    caption: "Sun-hardened 30–45 days so plants survive strongly in your field",
-    image: "/images/nursery/hardened-grafted-saplings.webp",
-  },
-  {
-    title: "Disease-Free Polyhouse Trays",
-    caption: "Insect-net protected trays with clean, strong white roots",
-    image: "/images/nursery/disease-free-polyhouse-trays.webp",
-  },
-  {
-    title: "Safe Farm-Gate Truck Delivery",
-    caption: "Multi-shelf nursery trucks so plants reach safely without damage",
-    image: "/images/nursery/safe-farm-gate-truck.webp",
-  },
-] as const;
+const ACREAGE_PILLS = [0, 1, 2, 5, 10] as const;
 
 export function CatalogWorkspace({ cultivars }: CatalogWorkspaceProps) {
-  const { linesBySlug, activeLines, hydrated, setLineQuantity } = useBoqDraft();
+  const { lang, t } = useKisanI18n();
+  const {
+    linesBySlug,
+    activeLines,
+    hydrated,
+    setLineQuantity,
+    removeLine,
+    clearDraft,
+  } = useBoqDraft();
+
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>("all");
-  const [viewMode, setViewMode] = useState<CatalogViewMode>("cards");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [calcSlug, setCalcSlug] = useState<string>(cultivars[0]?.slug ?? "");
+  const [selectedAcres, setSelectedAcres] = useState<number>(0);
+  const [showTableView, setShowTableView] = useState(false);
+  const [parchiOpen, setParchiOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (
-      window.location.hash === "#quick-boq-matrix" ||
-      window.location.search.includes("view=table")
-    ) {
-      setViewMode("table");
+    if (window.location.search.includes("view=table")) {
+      setShowTableView(true);
     }
   }, []);
 
@@ -78,34 +64,79 @@ export function CatalogWorkspace({ cultivars }: CatalogWorkspaceProps) {
   );
 
   const filteredCultivars = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return cultivars.filter((c) => {
-      if (activeCategory !== "all" && c.category !== activeCategory) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        c.name.toLowerCase().includes(q) ||
-        c.varietyTag.toLowerCase().includes(q) ||
-        CATEGORY_LABELS[c.category].toLowerCase().includes(q)
-      );
-    });
-  }, [cultivars, activeCategory, searchQuery]);
+    if (activeCategory === "all") return cultivars;
+    return cultivars.filter((c) => c.category === activeCategory);
+  }, [cultivars, activeCategory]);
 
-  const draftSummary = useMemo(() => {
+  // Pre-compute acreage quantities & prices for Step 2 pills
+  const acreageBySlug = useMemo(() => {
+    if (selectedAcres <= 0) {
+      return new Map<
+        string,
+        { recommendedQty: number; estimatedTotalInr: number }
+      >();
+    }
+
+    const map = new Map<
+      string,
+      { recommendedQty: number; estimatedTotalInr: number }
+    >();
+
+    for (const c of cultivars) {
+      const res = calculateRequiredSaplings({
+        acres: selectedAcres,
+        rowSpacingFt: c.defaultRowSpacingFt,
+        plantSpacingFt: c.defaultPlantSpacingFt,
+        cavitiesPerTray: c.category === "plug-tray" ? c.unitsPerPack : undefined,
+      });
+
+      const rawQty =
+        c.category === "plug-tray" && res.recommendedTrays
+          ? res.recommendedTrays
+          : c.category === "bulk-seed"
+            ? Math.max(c.moq, Math.ceil(selectedAcres * 4))
+            : res.totalRequiredSaplings;
+
+      const recommendedQty = Math.max(c.moq, rawQty);
+      const pricing = calculateSlabPricing({
+        quantity: recommendedQty,
+        moq: c.moq,
+        slabs: c.priceSlabs,
+        basePriceInr: c.basePriceInr,
+        gstRatePct: c.gstRate,
+      });
+
+      map.set(c.slug, {
+        recommendedQty,
+        estimatedTotalInr: pricing.ok
+          ? pricing.totalInr
+          : recommendedQty * c.basePriceInr,
+      });
+    }
+
+    return map;
+  }, [cultivars, selectedAcres]);
+
+  // Evaluate active cart draft
+  const draftEval = useMemo(() => {
+    const validRows: ParchiDraftRow[] = [];
     let totalUnits = 0;
-    let totalInr = 0;
+    let grandTotalInr = 0;
+    let totalSavingsInr = 0;
+    let moqViolations = 0;
     const truckItems: TruckLoadItem[] = [];
 
     for (const line of activeLines) {
       const cultivar = cultivarBySlug.get(line.slug);
       if (!cultivar || line.quantity <= 0) continue;
+
       totalUnits += line.quantity;
       truckItems.push({
         polybagSize: cultivar.polybagSize,
         quantity: line.quantity,
         label: cultivar.name,
       });
+
       const pricing = calculateSlabPricing({
         quantity: line.quantity,
         moq: cultivar.moq,
@@ -113,323 +144,348 @@ export function CatalogWorkspace({ cultivars }: CatalogWorkspaceProps) {
         basePriceInr: cultivar.basePriceInr,
         gstRatePct: cultivar.gstRate,
       });
+
+      const batchCode =
+        line.selectedBatchCode ??
+        cultivar.batches.find((b) => b.status === "ready")?.batchCode ??
+        cultivar.batches[0]?.batchCode;
+
       if (pricing.ok) {
-        totalInr += pricing.totalInr;
+        validRows.push({
+          cultivar,
+          quantity: line.quantity,
+          selectedBatchCode: batchCode,
+          pricing,
+        });
+        grandTotalInr += pricing.totalInr;
+        totalSavingsInr += pricing.savingsVsBaseInr;
+      } else {
+        moqViolations += 1;
       }
     }
 
     const truckload = calculateTruckload(truckItems);
-    return {
-      totalUnits,
-      totalInr,
-      truckSummary: getPlainTruckDeliveryText(truckload),
-    };
-  }, [activeLines, cultivarBySlug]);
+    const activeTruck =
+      truckload.recommendedTruck === "14ft-eicher"
+        ? truckload.eicher14ft
+        : truckload.multiDeck22ft;
 
-  const handleSetPresetQuantity = (
-    cultivar: CatalogCultivar,
-    quantity: number
-  ) => {
+    return {
+      validRows,
+      totalUnits,
+      grandTotalInr,
+      totalSavingsInr,
+      moqViolations,
+      truckload,
+      truckCopy: getPlainTruckCopy(
+        activeTruck.trucksRequired,
+        activeTruck.utilizationPct,
+        lang
+      ),
+    };
+  }, [activeLines, cultivarBySlug, lang]);
+
+  const handleSetQuantity = (cultivar: CatalogCultivar, quantity: number) => {
     const defaultBatch =
       cultivar.batches.find((b) => b.status === "ready")?.batchCode ??
       cultivar.batches[0]?.batchCode;
+    const acresNote =
+      selectedAcres > 0 ? `${selectedAcres} acre lot` : undefined;
     setLineQuantity(cultivar.slug, quantity, {
       selectedBatchCode:
         linesBySlug[cultivar.slug]?.selectedBatchCode ?? defaultBatch,
+      acresNote,
     });
   };
 
-  const handleSizeByAcreage = (slug: string) => {
-    setCalcSlug(slug);
-    const el = document.getElementById("acreage-calculator");
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+  const categoryTiles: ReadonlyArray<{
+    id: CategoryFilter;
+    title: { hi: string; en: string };
+    image: string;
+    count: number;
+  }> = [
+    {
+      id: "all",
+      title: { hi: "सभी पौधे व बीज", en: "All Plants & Seeds" },
+      image: "/images/nursery/mother-orchard-blocks.webp",
+      count: cultivars.length,
+    },
+    {
+      id: "graft",
+      title: { hi: "🥭 फल के पौधे", en: "🥭 Fruit Plants" },
+      image: "/images/cultivars/kesar-mango-graft.webp",
+      count: cultivars.filter((c) => c.category === "graft").length,
+    },
+    {
+      id: "plug-tray",
+      title: { hi: "🌱 सब्ज़ी की पौध", en: "🌱 Vegetable Trays" },
+      image: "/images/cultivars/arka-rakshak-tomato-plug.webp",
+      count: cultivars.filter((c) => c.category === "plug-tray").length,
+    },
+    {
+      id: "bulk-seed",
+      title: { hi: "🌾 खेत के बीज", en: "🌾 Crop Seeds" },
+      image: "/images/cultivars/bhima-super-onion-seed.webp",
+      count: cultivars.filter((c) => c.category === "bulk-seed").length,
+    },
+  ];
 
-  const handlePushedToBoq = () => {
-    setViewMode("table");
-    const el = document.getElementById("catalog-grid");
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-
-  const videoTourUrl = getWhatsAppVideoTourUrl();
+  const videoTourUrl = getWhatsAppVideoTourUrl(lang);
+  const showStickyBar =
+    hydrated &&
+    draftEval.validRows.length > 0 &&
+    draftEval.moqViolations === 0 &&
+    !showTableView;
 
   return (
-    <div className="flex min-h-screen flex-col bg-stone-50 text-stone-900">
-      <SiteHeader
-        activeRoute="catalog"
-        rightSlot={
-          <button
-            type="button"
-            onClick={() => {
-              setViewMode("table");
-              document
-                .getElementById("catalog-grid")
-                ?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
-            className="rounded-lg border border-emerald-700 bg-emerald-50 px-3.5 py-2 text-emerald-900 hover:bg-emerald-100 tabular-nums"
+    <div className="flex min-h-screen flex-col bg-[#FAF8F2] text-[#1C1917]">
+      {/* Hide background site when printing the Kisan Parchi slip modal */}
+      <div className={parchiOpen ? "print:hidden" : ""}>
+        <SiteHeader activeRoute="catalog" />
+
+        <main className="mx-auto w-full max-w-6xl flex-1 space-y-8 px-3 py-5 pb-36 sm:px-6 sm:py-8">
+          {/* Clean 2-Column Hero Card */}
+          <section
+            aria-labelledby="kisan-hero-heading"
+            className="overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm"
           >
-            Fast Price List ({hydrated ? activeLines.length : 0} selected)
-          </button>
-        }
-      />
+            <div className="grid items-center md:grid-cols-12">
+              <div className="p-5 sm:p-8 md:col-span-7">
+                <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-extrabold text-emerald-900 sm:text-sm">
+                  ✓ {t(KISAN_UI.heroBadge)}
+                </span>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 space-y-10 px-4 py-6 pb-32 sm:px-6 sm:py-8">
-        {/* Visual Hero + 4-Card "Inside Our Nursery" Proof Strip */}
-        <section
-          aria-labelledby="hero-heading"
-          className="overflow-hidden rounded-3xl border border-emerald-900/15 bg-gradient-to-br from-emerald-950 via-emerald-900 to-stone-900 p-5 text-white shadow-md sm:p-8"
-        >
-          <div className="max-w-3xl">
-            <span className="inline-flex items-center rounded-full bg-emerald-800/80 px-3 py-1 text-xs font-semibold text-emerald-100 ring-1 ring-emerald-400/30">
-              Direct From Our Nursery Farm • No Middlemen
-            </span>
-            <h2
-              id="hero-heading"
-              className="mt-3 text-2xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl"
-            >
-              Healthy Grafted Fruit Plants, Vegetable Seedlings &amp; Crop Seeds
-              — Direct From Our Farm
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-emerald-100/90 sm:text-base">
-              True-to-type mango, guava, pomegranate, banana plants, and
-              disease-free vegetable trays grown in our own mother blocks —
-              packed safely in multi-shelf nursery trucks for your farm gate.
-            </p>
-            <p className="mt-1 text-xs text-emerald-200/85">
-              Seedhe hamari nursery se swasth aur pakke paudhe — check plants
-              live on video call before booking.
-            </p>
-
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <a
-                href={videoTourUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-stone-950 shadow-sm transition hover:bg-amber-300"
-              >
-                Request Live WhatsApp Video Tour →
-              </a>
-              <a
-                href="#catalog-grid"
-                className="rounded-xl border border-emerald-400/40 bg-emerald-900/60 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-800"
-              >
-                Browse All Plants &amp; Seeds
-              </a>
-              <a
-                href="#acreage-calculator"
-                className="rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-emerald-50 transition hover:bg-white/20"
-              >
-                Calculate by Acres
-              </a>
-            </div>
-          </div>
-
-          {/* 4-Card Inside Our Nursery Visual Proof Strip */}
-          <div className="mt-7 border-t border-white/15 pt-6">
-            <p className="mb-3 text-xs font-bold uppercase tracking-wider text-emerald-200">
-              Inside Our Nursery — See Where Your Plants Grow
-            </p>
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-              {NURSERY_PROOF_CARDS.map((card) => (
-                <div
-                  key={card.title}
-                  className="overflow-hidden rounded-2xl border border-white/15 bg-white/10 backdrop-blur-sm"
+                <h1
+                  id="kisan-hero-heading"
+                  className="mt-3 text-2xl font-extrabold leading-tight tracking-tight text-[#1C1917] sm:text-4xl"
                 >
-                  <img
-                    src={card.image}
-                    alt={card.title}
-                    width={720}
-                    height={450}
-                    className="h-36 w-full object-cover"
-                  />
-                  <div className="p-3">
-                    <h3 className="text-sm font-bold text-white">
-                      {card.title}
-                    </h3>
-                    <p className="mt-0.5 text-xs leading-snug text-emerald-100/85">
-                      {card.caption}
-                    </p>
-                  </div>
+                  {t(KISAN_UI.heroHeadline)}
+                </h1>
+
+                <p className="mt-3 text-base leading-relaxed text-stone-700 sm:text-lg">
+                  {t(KISAN_UI.heroSubline)}
+                </p>
+
+                <div className="mt-5">
+                  <a
+                    href={videoTourUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[56px] w-full items-center justify-center rounded-2xl bg-emerald-700 px-6 py-3.5 text-center text-base font-extrabold text-white shadow-md transition hover:bg-emerald-800 sm:w-auto sm:text-lg"
+                  >
+                    {t(KISAN_UI.whatsappVideoBtn)}
+                  </a>
                 </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Category Filters & View Switcher */}
-        <section id="catalog-grid" aria-labelledby="catalog-heading">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <h2
-                id="catalog-heading"
-                className="text-xl font-extrabold text-stone-900 sm:text-2xl"
-              >
-                All Plants &amp; Seeds
-              </h2>
-              <p className="mt-0.5 text-xs text-stone-600 sm:text-sm">
-                Pick a plant to tap a quick quantity, or switch to Fast
-                Price-List Table to order multiple varieties at once.
-              </p>
-            </div>
-
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-              {/* View Switcher */}
-              <div
-                role="group"
-                aria-label="Catalog view mode"
-                className="inline-flex rounded-xl border border-stone-300 bg-white p-1 shadow-sm"
-              >
-                <button
-                  type="button"
-                  onClick={() => setViewMode("cards")}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
-                    viewMode === "cards"
-                      ? "bg-emerald-800 text-white shadow-sm"
-                      : "text-stone-700 hover:bg-stone-100"
-                  }`}
-                >
-                  Photo Cards
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode("table")}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
-                    viewMode === "table"
-                      ? "bg-emerald-800 text-white shadow-sm"
-                      : "text-stone-700 hover:bg-stone-100"
-                  }`}
-                >
-                  Fast Price-List Table
-                </button>
               </div>
 
-              {viewMode === "cards" && (
-                <div className="w-full sm:w-72">
-                  <label htmlFor="catalog-search" className="sr-only">
-                    Search plants and seeds
-                  </label>
-                  <input
-                    id="catalog-search"
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search Mango, Guava, Tomato, Onion..."
-                    className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-                  />
-                </div>
-              )}
+              <div className="h-56 w-full border-t border-stone-100 bg-stone-100 sm:h-72 md:col-span-5 md:h-full md:border-l md:border-t-0">
+                <img
+                  src="/images/nursery/hardened-grafted-saplings.webp"
+                  alt={t(KISAN_UI.heroHeadline)}
+                  width={720}
+                  height={540}
+                  className="h-full w-full object-cover"
+                />
+              </div>
             </div>
-          </div>
+          </section>
 
-          {viewMode === "cards" ? (
+          {showTableView ? (
+            <section aria-label="Fast Price-List Table" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowTableView(false)}
+                  className="min-h-[48px] rounded-2xl border border-stone-300 bg-white px-4 py-2 text-sm font-bold text-[#1C1917] hover:bg-stone-100"
+                >
+                  ← {lang === "hi" ? "फोटो कार्ड व्यू पर वापस जाएं" : "Back to Photo Cards"}
+                </button>
+              </div>
+              <QuickBoqMatrix cultivars={cultivars} />
+            </section>
+          ) : (
             <>
-              {/* Filter Tabs */}
-              <div
-                role="tablist"
-                aria-label="Plant and seed category filter"
-                className="mt-4 flex flex-wrap gap-2"
-              >
-                {FILTER_TABS.map((tab) => {
-                  const isSelected = activeCategory === tab.id;
-                  const count =
-                    tab.id === "all"
-                      ? cultivars.length
-                      : cultivars.filter((c) => c.category === tab.id).length;
+              {/* Step 1: 4 Giant Picture Category Tiles */}
+              <section aria-labelledby="step1-heading" className="space-y-3">
+                <h2
+                  id="step1-heading"
+                  className="text-lg font-extrabold text-[#1C1917] sm:text-xl"
+                >
+                  {t(KISAN_UI.step1Heading)}
+                </h2>
 
-                  return (
-                    <button
-                      key={tab.id}
-                      role="tab"
-                      aria-selected={isSelected}
-                      type="button"
-                      onClick={() => setActiveCategory(tab.id)}
-                      className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
-                        isSelected
-                          ? "border-emerald-800 bg-emerald-800 text-white shadow-sm"
-                          : "border-stone-300 bg-white text-stone-700 hover:bg-stone-100"
-                      }`}
-                    >
-                      {tab.label} ({count})
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Photo Cards Grid */}
-              {filteredCultivars.length === 0 ? (
-                <div className="mt-6 rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center text-sm text-stone-600">
-                  No plants or seeds match &ldquo;{searchQuery}&rdquo;.
+                <div
+                  role="tablist"
+                  aria-label={t(KISAN_UI.step1Heading)}
+                  className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+                >
+                  {categoryTiles.map((tile) => {
+                    const isSelected = activeCategory === tile.id;
+                    return (
+                      <button
+                        key={tile.id}
+                        role="tab"
+                        aria-selected={isSelected}
+                        type="button"
+                        onClick={() => setActiveCategory(tile.id)}
+                        className={`flex min-h-[120px] flex-col overflow-hidden rounded-3xl border text-left transition active:scale-[0.99] ${
+                          isSelected
+                            ? "border-emerald-700 bg-emerald-50/70 ring-4 ring-emerald-700/25 shadow-sm"
+                            : "border-stone-200 bg-white hover:border-emerald-700/40"
+                        }`}
+                      >
+                        <img
+                          src={tile.image}
+                          alt={tile.title[lang]}
+                          width={360}
+                          height={220}
+                          className="h-24 w-full object-cover sm:h-28"
+                        />
+                        <div className="flex flex-1 items-center justify-between gap-2 px-3.5 py-3">
+                          <span className="text-sm font-extrabold text-[#1C1917] sm:text-base">
+                            {tile.title[lang]}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums ${
+                              isSelected
+                                ? "bg-emerald-700 text-white"
+                                : "bg-stone-100 text-stone-700"
+                            }`}
+                          >
+                            {tile.count}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
-              ) : (
-                <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+              </section>
+
+              {/* Step 2: 1-Tap Farm Acreage Pill Bar */}
+              <section
+                aria-labelledby="step2-heading"
+                className="rounded-3xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5"
+              >
+                <div className="flex flex-col gap-1">
+                  <h2
+                    id="step2-heading"
+                    className="text-lg font-extrabold text-[#1C1917] sm:text-xl"
+                  >
+                    {t(KISAN_UI.step2Heading)}
+                  </h2>
+                  <p className="text-sm text-stone-600">
+                    {t(KISAN_UI.step2Sub)}
+                  </p>
+                </div>
+
+                <div className="mt-3.5 flex flex-wrap gap-2.5">
+                  {ACREAGE_PILLS.map((acres) => {
+                    const isActive = selectedAcres === acres;
+                    const label =
+                      acres === 0
+                        ? t(KISAN_UI.customQtyPill)
+                        : lang === "hi"
+                          ? `${acres} एकड़ खेत`
+                          : `${acres} Acre${acres > 1 ? "s" : ""}`;
+
+                    return (
+                      <button
+                        key={acres}
+                        type="button"
+                        onClick={() => setSelectedAcres(acres)}
+                        className={`min-h-[48px] rounded-2xl border px-4 py-2.5 text-sm font-extrabold transition sm:text-base ${
+                          isActive
+                            ? "border-amber-500 bg-amber-400 text-[#1C1917] shadow-sm ring-2 ring-amber-400/40"
+                            : "border-stone-300 bg-[#FAF8F2] text-stone-800 hover:bg-stone-100"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Step 3: 3-Fact Plant Cards */}
+              <section aria-labelledby="step3-heading" className="space-y-4">
+                <h2
+                  id="step3-heading"
+                  className="text-lg font-extrabold text-[#1C1917] sm:text-xl"
+                >
+                  {t(KISAN_UI.step3Heading)}
+                </h2>
+
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
                   {filteredCultivars.map((cultivar) => (
                     <CultivarCard
                       key={cultivar.slug}
                       cultivar={cultivar}
                       draftQuantity={linesBySlug[cultivar.slug]?.quantity ?? 0}
-                      onSetQuantity={handleSetPresetQuantity}
-                      onSizeByAcreage={handleSizeByAcreage}
+                      selectedAcres={selectedAcres}
+                      acreageInfo={acreageBySlug.get(cultivar.slug)}
+                      onSetQuantity={handleSetQuantity}
+                      onRemove={removeLine}
                     />
                   ))}
                 </div>
-              )}
+              </section>
             </>
-          ) : (
-            <div className="mt-5">
-              <QuickBoqMatrix cultivars={cultivars} />
-            </div>
           )}
-        </section>
+        </main>
 
-        {/* Acreage-to-Sapling Client Calculator */}
-        <AcreageCalculatorWidget
-          cultivars={cultivars}
-          selectedSlug={calcSlug}
-          onSelectSlug={setCalcSlug}
-          onPushedToBoq={handlePushedToBoq}
-        />
-      </main>
+        <SiteFooter />
+      </div>
 
-      {/* Sticky Quick Quote Bar when items are selected in Photo Cards mode */}
-      {hydrated && activeLines.length > 0 && viewMode === "cards" && (
-        <div className="fixed bottom-3 left-1/2 z-30 w-[calc(100%-1.5rem)] max-w-5xl -translate-x-1/2 rounded-2xl border border-emerald-500/40 bg-stone-900/95 p-3.5 text-white shadow-xl backdrop-blur">
+      {/* Sticky Dark-Emerald Bottom Bar */}
+      {showStickyBar && (
+        <div className="print:hidden fixed bottom-3 left-1/2 z-30 w-[calc(100%-1.25rem)] max-w-5xl -translate-x-1/2 rounded-3xl border border-emerald-500/40 bg-emerald-950 p-3.5 text-white shadow-2xl sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-bold text-emerald-300 tabular-nums">
-                {activeLines.length} variet
-                {activeLines.length === 1 ? "y" : "ies"} selected ·{" "}
-                {formatNumber(draftSummary.totalUnits)} total units · Est.{" "}
-                {formatInr(draftSummary.totalInr)}
-              </p>
-              <p className="truncate text-[11px] text-stone-300">
-                {draftSummary.truckSummary}
+              <div className="flex flex-wrap items-baseline gap-2 tabular-nums">
+                <span className="text-base font-extrabold text-white sm:text-lg">
+                  {formatInr(draftEval.grandTotalInr)}
+                </span>
+                <span className="text-xs font-bold text-emerald-200 sm:text-sm">
+                  •{" "}
+                  {lang === "hi"
+                    ? `${draftEval.validRows.length} किस्में (${formatNumber(draftEval.totalUnits)} कुल)`
+                    : `${draftEval.validRows.length} items (${formatNumber(draftEval.totalUnits)} units)`}
+                </span>
+                {draftEval.totalSavingsInr > 0 && (
+                  <span className="rounded-full bg-amber-400 px-2.5 py-0.5 text-xs font-extrabold text-[#1C1917]">
+                    {lang === "hi"
+                      ? `बचत ${formatInr(draftEval.totalSavingsInr)}`
+                      : `Save ${formatInr(draftEval.totalSavingsInr)}`}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 truncate text-xs font-semibold text-emerald-100/90">
+                {draftEval.truckCopy}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setViewMode("table");
-                  document
-                    .getElementById("catalog-grid")
-                    ?.scrollIntoView({ behavior: "smooth", block: "start" });
-                }}
-                className="rounded-xl border border-stone-600 bg-stone-800 px-3 py-2 text-xs font-semibold text-stone-100 hover:bg-stone-700"
-              >
-                Open Fast Price List
-              </button>
-              <Link
-                href="/proforma"
-                className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-extrabold text-stone-950 transition hover:bg-emerald-400"
-              >
-                Get Instant Price Quote →
-              </Link>
-            </div>
+
+            <button
+              type="button"
+              onClick={() => setParchiOpen(true)}
+              className="min-h-[50px] w-full rounded-2xl bg-amber-400 px-5 py-2.5 text-base font-extrabold text-[#1C1917] shadow-sm transition hover:bg-amber-300 sm:w-auto"
+            >
+              {t(KISAN_UI.getFirmQuoteBtn)}
+            </button>
           </div>
         </div>
       )}
 
-      <SiteFooter />
+      {/* Inline 3-Box Kisan Parchi Modal & Printable Slip */}
+      <KisanParchiModal
+        open={parchiOpen}
+        onClose={() => setParchiOpen(false)}
+        rows={draftEval.validRows}
+        totalUnits={draftEval.totalUnits}
+        grandTotalInr={draftEval.grandTotalInr}
+        totalSavingsInr={draftEval.totalSavingsInr}
+        truckload={draftEval.truckload}
+        onClearDraft={clearDraft}
+      />
     </div>
   );
 }

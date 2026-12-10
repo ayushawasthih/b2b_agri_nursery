@@ -206,32 +206,66 @@ export interface ProformaQuoteRecord {
 
 const DISPATCH_WHATSAPP_NUMBER = "919800000000";
 
-export function buildWhatsAppQuoteUrl(quote: ProformaQuoteRecord): string {
+export function buildWhatsAppQuoteUrl(
+  quote: ProformaQuoteRecord,
+  lang: "hi" | "en" = "en"
+): string {
   const itemSummary = quote.items
     .map(
       (item, idx) =>
-        `${idx + 1}. ${item.name} — ${item.quantity.toLocaleString("en-IN")} ${item.unitLabel}s @ ₹${item.unitPriceInr} (Batch ${item.batchCode})`
+        `${idx + 1}. ${item.name} — ${item.quantity.toLocaleString("en-IN")} ${item.unitLabel}s @ ₹${item.unitPriceInr}`
     )
     .join("\n");
 
-  const message = [
-    `*B2B PROFORMA BOOKING INQUIRY*`,
-    `Quote #: *${quote.quoteNumber}*`,
-    `Buyer: ${quote.organizationName} (${BUYER_TYPE_LABELS[quote.buyerType]})`,
-    `Contact: ${quote.contactName} | +91 ${quote.phone}`,
-    quote.gstin ? `GSTIN: ${quote.gstin}` : "GSTIN: Unregistered / Exempt",
-    `Delivery: ${quote.deliveryDistrict}, ${quote.deliveryState}`,
-    `Dispatch: ${quote.targetDispatchWindow} (${TRANSPORT_MODE_LABELS[quote.transportMode]})`,
-    ``,
-    `*Line Items:*`,
-    itemSummary,
-    ``,
-    `Total Units: ${quote.totalUnits.toLocaleString("en-IN")}`,
-    `Proforma Value: ₹${quote.totalInr.toLocaleString("en-IN")}`,
-    `Logistics: ${quote.truckload.recommendationReason}`,
-    ``,
-    `Please confirm batch lock & proforma bank details.`,
-  ].join("\n");
+  const locationLabel =
+    quote.deliveryState && quote.deliveryState !== "India / Direct"
+      ? `${quote.deliveryDistrict}, ${quote.deliveryState}`
+      : quote.deliveryDistrict;
+
+  const message =
+    lang === "hi"
+      ? [
+          `*किसान कोटेशन पर्ची (पौधा बुकिंग)*`,
+          `पर्ची नं.: *${quote.quoteNumber}*`,
+          `नाम: ${quote.contactName} (+91 ${quote.phone})`,
+          quote.organizationName !== quote.contactName
+            ? `फर्म / FPO: ${quote.organizationName}`
+            : null,
+          quote.gstin ? `GSTIN: ${quote.gstin}` : null,
+          `गाँव / ज़िला: ${locationLabel}`,
+          ``,
+          `*चुने हुए पौधे / बीज:*`,
+          itemSummary,
+          ``,
+          `कुल संख्या: ${quote.totalUnits.toLocaleString("en-IN")}`,
+          `अनुमानित कुल राशि: ₹${quote.totalInr.toLocaleString("en-IN")} (0% कृषि GST)`,
+          ``,
+          `कृपया गाड़ी भाड़ा व पक्की बुकिंग की जानकारी भेजें।`,
+        ]
+          .filter((line): line is string => line !== null)
+          .join("\n")
+      : [
+          `*FARM PLANT QUOTATION SLIP*`,
+          `Quote #: *${quote.quoteNumber}*`,
+          `Name: ${quote.contactName} | +91 ${quote.phone}`,
+          quote.organizationName !== quote.contactName
+            ? `Firm / FPO: ${quote.organizationName} (${BUYER_TYPE_LABELS[quote.buyerType]})`
+            : null,
+          quote.gstin ? `GSTIN: ${quote.gstin}` : null,
+          `Village / District: ${locationLabel}`,
+          `Dispatch: ${quote.targetDispatchWindow} (${TRANSPORT_MODE_LABELS[quote.transportMode]})`,
+          ``,
+          `*Line Items:*`,
+          itemSummary,
+          ``,
+          `Total Units: ${quote.totalUnits.toLocaleString("en-IN")}`,
+          `Total Quote Value: ₹${quote.totalInr.toLocaleString("en-IN")}`,
+          `Delivery: ${quote.truckload.recommendationReason}`,
+          ``,
+          `Please confirm delivery schedule & bank booking details.`,
+        ]
+          .filter((line): line is string => line !== null)
+          .join("\n");
 
   const rawEnv =
     process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ??

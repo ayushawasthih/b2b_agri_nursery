@@ -18,10 +18,10 @@ export default function AdminBatchesPage() {
             Internal Nursery Dispatch Operations
           </p>
           <h1 className="text-2xl font-extrabold text-stone-900">
-            Batch Inventory &amp; ISR Cache Console
+            Nursery Admin — Prices, Photos &amp; Batch Console
           </h1>
           <p className="mt-1 text-xs text-stone-600">
-            Protected by server-side ADMIN_SECRET_TOKEN. Updates purge the
+            Sign in with your admin username and password. Changes purge the
             &ldquo;batches&rdquo; ISR cache tag immediately.
           </p>
         </div>

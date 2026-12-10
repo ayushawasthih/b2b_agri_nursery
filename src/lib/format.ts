@@ -75,16 +75,34 @@ export function getPlainTruckDeliveryText(truckload: TruckloadResult): string {
   return `Safe Nursery Truck Delivery • ${activeTruck.trucksRequired} Trucks (~${Math.round(activeTruck.lastTruckFillPct)}% last truck)`;
 }
 
-export function getWhatsAppVideoTourUrl(): string {
+export function getFarmPhoneDigits(): string {
   const rawEnv =
     process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ??
     process.env.NEXT_PUBLIC_DISPATCH_WHATSAPP ??
     "";
   const configured = rawEnv.replace(/\D/g, "");
-  const dispatchNumber =
-    configured.length >= 10 ? configured : "919800000000";
+  return configured.length >= 10 ? configured : "919800000000";
+}
+
+export function getFarmTelHref(): string {
+  const digits = getFarmPhoneDigits();
+  return `tel:+${digits}`;
+}
+
+export function getFarmPhoneFormatted(): string {
+  const digits = getFarmPhoneDigits();
+  if (digits.length === 12 && digits.startsWith("91")) {
+    return `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`;
+  }
+  return `+${digits}`;
+}
+
+export function getWhatsAppVideoTourUrl(lang: "hi" | "en" = "hi"): string {
+  const dispatchNumber = getFarmPhoneDigits();
   const text =
-    "Namaste! Please share a Live WhatsApp Video Tour of your current Fruit Plants & Vegetable Seedling nursery blocks.";
+    lang === "hi"
+      ? "नमस्ते! ऑर्डर देने से पहले कृपया WhatsApp वीडियो कॉल पर अपनी नर्सरी के कलमी फल के पौधे और सब्ज़ी की पौध लाइव दिखाएं।"
+      : "Namaste! Please share a Live WhatsApp Video Call tour of your fruit plants and vegetable seedlings before I book.";
   return `https://wa.me/${dispatchNumber}?text=${encodeURIComponent(text)}`;
 }
 
